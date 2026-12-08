@@ -1,9 +1,11 @@
-## BaranAC 0.1.0-alpha.18
+## BaranAC 0.1.0-alpha.19
 
-- Updates the bundled GrimAC Fabric engine to 2.3.75-2771209, including vanilla Elytra rocket-boost movement prediction.
-- Removes reliance on the older permissive Elytra/firework uncertainty approximation; legitimate vanilla rocket boosts remain governed by the game physics prediction.
-- Keeps GrimAC TimerA and TickTimer checks active and forwards their flags to BaranAC's private operator review alerts.
-- Keeps TimerA's default 120 ms latency drift rather than imposing a crude fixed movement-packet cap.
-- Pins the exact GrimAC Modrinth version ID and verifies its SHA-512 before packaging.
+- Adds a Fabric-native FlyMotionCheck for survival flight patterns.
+- Compares consecutive server-observed vertical movement samples against vanilla airborne gravity and drag.
+- Detects sustained unsupported hovering and repeated upward movement inconsistent with ordinary gravity.
+- Exempts creative/spectator/authorized flight, Elytra, water, climbing, vehicles, levitation and slow falling.
+- Resets movement history after ground contact, large position corrections and disconnects.
+- Reviewed the uploaded Vulcan, Matrix, Spartan and BloodAC archives; plugin-specific source was not copied wholesale. Their movement-check concepts were adapted to the Fabric server API.
+- Keeps the existing GrimAC 2.3.75-2771209 firework/Elytra prediction and Timer checks.
 
-Alpha status: GitHub Actions verifies compilation, nested dependency compatibility and packaging. A live 1.21.4 dedicated-server test is still required to validate firework edge cases, Timer flags and false-positive behavior.
+Validation: GitHub Actions compilation and packaging are required. Live 1.21.4 server tests are still needed for hover, vertical flight, jump/knockback, Elytra, water and false-positive behavior.
