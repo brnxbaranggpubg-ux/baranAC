@@ -1,9 +1,9 @@
-## BaranAC 0.1.0-alpha.17
+## BaranAC 0.1.0-alpha.18
 
-- Adds a server-side Spider movement heuristic for sustained upward movement against ordinary walls without a climbable block.
-- Requires multiple consecutive movement ticks; a single jump is not enough to flag.
-- Excludes creative/spectator flight, elytra, swimming/water, climbable blocks, vehicles and levitation.
-- Spider flags are recorded in operator review counters and private clickable staff alerts.
-- Clears per-player Spider tracking state when a player disconnects.
+- Updates the bundled GrimAC Fabric engine to 2.3.75-2771209, including vanilla Elytra rocket-boost movement prediction.
+- Removes reliance on the older permissive Elytra/firework uncertainty approximation; legitimate vanilla rocket boosts remain governed by the game physics prediction.
+- Keeps GrimAC TimerA and TickTimer checks active and forwards their flags to BaranAC's private operator review alerts.
+- Keeps TimerA's default 120 ms latency drift rather than imposing a crude fixed movement-packet cap.
+- Pins the exact GrimAC Modrinth version ID and verifies its SHA-512 before packaging.
 
-Alpha status: compilation and packaging are verified by GitHub Actions. A live dedicated-server test is still required to tune false-positive behavior and verify Spider detection against actual clients.
+Alpha status: GitHub Actions verifies compilation, nested dependency compatibility and packaging. A live 1.21.4 dedicated-server test is still required to validate firework edge cases, Timer flags and false-positive behavior.
