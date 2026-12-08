@@ -21,6 +21,9 @@
 
 ## Anti-Xray (Minecraft 1.21.4)
 
+- The chunk-section serializer now redirects only `PalettedContainer<BlockState>.writePacket`. It must not intercept the biome `ReadableContainer<RegistryEntry<Biome>>` serializer; doing so causes a runtime generic-type cast failure.
+
+
 - Server-side chunk serialization masks concealed ores, chest/trapped-chest, barrels, shulker boxes and beds as stone before chunk data is sent to clients.
 - The filter also covers individual block updates, multi-block chunk updates and block-entity update packets.
 - A target is sent normally when an adjacent face becomes exposed to air or a non-opaque block. Breaking a neighbouring block sends the newly exposed target state (and its block-entity update) to that player.
