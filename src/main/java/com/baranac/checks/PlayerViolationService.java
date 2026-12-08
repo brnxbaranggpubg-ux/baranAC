@@ -183,7 +183,7 @@ public final class PlayerViolationService {
     }
 
     private static String clean(String value) {
-        return value == null ? "" : value.replace('\\n', ' ').replace('\\r', ' ').replace('|', '/');
+        return value == null ? "" : value.replace((char) 10, ' ').replace((char) 13, ' ').replace('|', '/');
     }
 
     private static synchronized void save() {
