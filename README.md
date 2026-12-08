@@ -124,7 +124,7 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.19.jar`.
+The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.20.jar`.
 
 ## Sources not repackaged
 
