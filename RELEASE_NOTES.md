@@ -1,10 +1,10 @@
-## BaranAC 0.1.0-alpha.21
+## BaranAC 0.1.0-alpha.22
 
-- Adds server-side Anti-Xray obfuscation for ores, chests, trapped chests, barrels, shulker boxes and beds.
-- Masks concealed block states during chunk serialization without mutating the server world.
-- Filters single-block, multi-block and block-entity update packets.
-- Reveals a protected block to the breaker when a neighbouring block is mined and the target becomes exposed.
-- Adds `/baranac antixray on|off` and per-category properties for ores, containers and beds.
-- Bumps the embedded mod version to alpha.21.
+- Strengthens the existing KillAura/AutoClicker telemetry without adding a new check module or Java class.
+- Samples accepted server-side look/movement and attack packets and combines rotation distribution, target-lock error, attack cadence, target switching and attack/look packet sequence.
+- Adds a decaying multi-family evidence accumulator; an isolated signal no longer produces a KillAura flag.
+- Adds conservative combat-state, world-change and teleport-window resets.
+- Keeps the detector in review/alert mode; no automatic hit cancellation, setback or ban was added.
+- Records the uploaded-source review and explains platform/license compatibility boundaries.
 
-Validation: GitHub Actions compilation and JAR metadata verification are required. Live 1.21.4 server tests remain necessary, especially around chunk reloads, block-entity visibility and exposure edge cases.
+Validation: GitHub Actions compilation and embedded JAR version verification. Live server playtests remain required to tune false-positive rates under real ping/TPS and varied legitimate combat styles.

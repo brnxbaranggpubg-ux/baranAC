@@ -1,30 +1,36 @@
 # Source review and integration scope
 
-## Integrated
+## Consolidated combat signals
 
-- GrimAC Fabric is the primary anti-cheat engine. Its official artifact is selected for Minecraft 1.21.4 and SHA-512 checked at build time.
-- Panda Anti-Exploit 1.0.2_1.21.4 is a pinned Fabric server-side add-on. Modrinth marks this exact version Alpha and CC0-1.0. It supplies supplementary combat reach, wall-hit, angle and interaction/packet exploit controls. Its artifact is SHA-512 checked before packaging.
-- BaranAC adds operator tools, persistent staff-review counters, heuristic attack telemetry, an inert test marker and opt-in native server bans.
+The existing `CombatRateCheck` and `ServerPlayNetworkHandlerMixin` were strengthened in-place; no additional check module or Java class was added.
 
-## Uploaded archives reviewed but not copied
+The implementation combines conservative, server-observable evidence families inspired by the uploaded material:
+- Rotation history: wrapped yaw/pitch deltas, repeated-value ratios, entropy and acceleration distribution (Matrix, Vulcan, Spartan, Axyron and MLSAC rotation-analysis concepts).
+- Target tracking: look-to-target angular error across a rolling combat window, rather than judging a single attack orientation (BloodAC and Spartan tracking concepts).
+- Attack cadence: interval mean/variance and repeated timing distribution over a sufficiently large sample, kept separate from KillAura evidence (Vulcan and BloodAC concepts).
+- Packet/target sequence: target changes relative to intervening look packets and attack history, instead of treating one multi-target hit as proof (Matrix and Vulcan concepts).
+- Evidence fusion: decaying CUSUM-style score and distinct-family confirmation before a KillAura staff-review signal (Matrix combined-check and BloodAC evidence-accumulation concepts).
 
-- **VulcanSRC**: Bukkit/Paper plugin with PacketEvents; no clear redistribution license in the supplied archive.
-- **Matrix Deobf**: Paper/Bukkit with ProtocolLib and deobfuscated class material; no clear redistribution license. It contains multiple combat, packet, movement, scaffold, fast-break and inventory check families, but it is not a Fabric module.
-- **Spartan source**: Bukkit/Spigot-oriented classes including KillAura, HitReach, Velocity, FastClicks and FastBreak; no clear redistribution license was included in the archive.
-- **BloodAC**: Paper API project with external service dependencies; no compatible Fabric adapter or clear redistribution terms supplied.
-- **MLSAC binary**: compiled Paper plugin, not source for a Fabric port.
-- **LightSirius archive**: older Spigot project with limited movement checks; its complete license/redistribution terms could not be established from the supplied RAR.
-- **AxyronAC archive**: Bukkit/Paper-style project; the supplied RAR did not establish redistribution permission or Fabric compatibility.
-- **Ocean archive**: freeze/screenshare administration plugin, not a detection engine.
+No single feature is enough to flag KillAura. The detector only creates review signals; it does not cancel hits, setback, or ban players. Automatic bans remain opt-in in the existing configuration.
 
-## Other Modrinth projects
+## Uploaded archives reviewed
 
-Fragments AntiCheat is a client-and-server mod-whitelist system and requires clients to install a matching component. It is not silently included in a server-only anti-cheat JAR. Defixus/PointZero and other ARR/proprietary projects are not repackaged without redistribution permission.
+- **VulcanSRC.zip**: Bukkit/Paper + PacketEvents. Relevant themes include KillAura post-movement timing, target switches, attack cadence and rotation tracking. Source is platform-specific and its supplied archive has no clear redistribution license.
+- **Matrix Deobf**: Paper/Bukkit + ProtocolLib. Relevant themes include combat packet sequences, target/rotation analysis, target switching, strafe/critical-state context and combined-check logic. Deobfuscated class material; no clear redistribution license.
+- **Spartan source**: Bukkit/Spigot. Relevant themes include attack-relative look direction, rotation statistics, entropy, sensitivity-aware step analysis and target tracking. No redistribution license was included.
+- **BloodAC**: Paper API. Relevant themes include target-error windows, input/rotation features, line-of-sight/reach gating, sample-quality filters and decaying evidence. Its archive's training data is not treated as a production model: it is small and label-imbalanced, and no trained deployable weight set was supplied.
+- **AxyronAC archive**: Bukkit/Paper-style source listing includes duplicate-look and modulo-rotation checks plus reach/interaction checks. RAR extraction tooling was unavailable in this environment, so review was limited to archive metadata and class inventory; no source was copied.
+- **MLSAC-2.1.14-java21.jar**: compiled Paper binary rather than source. Class inventory shows rotation-GCD, sensitivity-estimation, attack-history and combat-probe families; it was not decompiled or repackaged.
+- **LightSirius.rar**: archive inventory showed a movement/NoWeb check, not a KillAura analysis engine.
+- **Ocean_project.rar**: archive inventory identified a freeze/screenshare administration project, not a combat detection engine.
+- **Dimasik-source-combined.zip**: client-side combat/aim modules and a client model asset, not a server-side anti-cheat. It was excluded from the detector integration.
 
-## Compatibility boundary
+## Compatibility and licensing boundary
 
-This BaranAC distribution targets the Minecraft 1.21.4 Fabric server runtime. ViaVersion protocol translation does not make one mod binary compatible with every server runtime. Separate builds and tests are required for other server versions.
+The supplied source projects are primarily Bukkit/Paper/Spigot/PacketEvents/ProtocolLib based and are not directly compatible with a Minecraft 1.21.4 Fabric server. Their code was not copied wholesale. The implementation in BaranAC is an independent Fabric-side fusion of general defensive signal categories; third-party source files and model assets are not bundled.
 
-## Detection policy
+## Existing server engines
 
-GrimAC and Panda enforce their own checks. BaranAC's locally written KillAura/AutoClicker heuristics only create staff-review signals; they do not prove cheating. Native auto-ban defaults to disabled and requires an explicit operator action to enable. The admin test marker is invulnerable and does not provide a combat/PvP practice system.
+- GrimAC remains the main movement/simulation engine.
+- Panda Anti-Exploit remains the supplementary interaction/combat engine.
+- The existing BaranAC combat telemetry is for staff review and is not proof of cheating.

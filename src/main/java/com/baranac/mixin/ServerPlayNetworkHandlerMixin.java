@@ -3,6 +3,7 @@ package com.baranac.mixin;
 import com.baranac.checks.CombatRateCheck;
 import net.minecraft.entity.Entity;
 import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -17,6 +18,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerPlayNetworkHandler.class)
 public abstract class ServerPlayNetworkHandlerMixin {
     @Shadow public ServerPlayerEntity player;
+
+    @Inject(method = "onPlayerMove", at = @At("TAIL"))
+    private void baranac$recordMovementAndRotation(PlayerMoveC2SPacket packet, CallbackInfo ci) {
+        CombatRateCheck.recordMovementPacket(player, packet.changesLook());
+    }
 
     @Inject(method = "onPlayerInteractEntity", at = @At("HEAD"))
     private void baranac$recordAttackPacket(PlayerInteractEntityC2SPacket packet, CallbackInfo ci) {

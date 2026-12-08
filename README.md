@@ -1,5 +1,15 @@
 # BaranAC
 
+## KillAura / AutoClicker signal fusion (existing module)
+
+- The existing `CombatRateCheck` now samples accepted server-side look/movement and attack packets.
+- Its KillAura review signal combines rotation distribution (repeated deltas, entropy and acceleration), target-centre angular-error history, attack interval distribution, multi-target changes relative to look packets, and repeated high-angle hit samples.
+- A decaying evidence accumulator requires multiple independent signal families across a rolling combat window. One high CPS sample, one fast target switch or one odd rotation is not enough.
+- AutoClicker cadence is reviewed separately from KillAura. The detector sends operator-review evidence only; it does not cancel hits or auto-ban.
+- The work updates the existing combat detector and packet hook; no new anti-cheat module or Java class was added.
+- Source review: `SOURCES_REVIEW.md`. Supplied Bukkit/Paper source was not copied wholesale, the client-side Dimasik cheat archive was excluded, and no unlicensed third-party model weights were bundled.
+
+
 ## Anti-Xray (Minecraft 1.21.4)
 
 - Server-side chunk serialization masks concealed ores, chest/trapped-chest, barrels, shulker boxes and beds as stone before chunk data is sent to clients.
@@ -137,7 +147,7 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.21.jar`.
+The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.22.jar`.
 
 ## Sources not repackaged
 
