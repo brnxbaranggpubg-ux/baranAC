@@ -44,7 +44,7 @@ public final class CombatRateCheck {
     private CombatRateCheck() {}
 
     /** Called after the server processes movement/look packets. */
-    public static void recordMovementPacket(ServerPlayerEntity player, boolean changedLook) {
+    public static void recordMovementPacket(ServerPlayerEntity player, boolean changedLook, boolean changedPosition) {
         if (!isEligiblePlayer(player)) return;
 
         long now = System.nanoTime();
@@ -57,8 +57,13 @@ public final class CombatRateCheck {
                 state.resetForTeleport();
             }
             state.lastWorld = player.getWorld();
+            boolean meaningfulMovement = changedPosition
+                    && state.lastPosition != null
+                    && position.squaredDistanceTo(state.lastPosition) > 1.0E-6;
+            if (meaningfulMovement) {
+                state.movementPacketsSinceAttack = Math.min(1000, state.movementPacketsSinceAttack + 1);
+            }
             state.lastPosition = position;
-            state.movementPacketsSinceAttack = Math.min(1000, state.movementPacketsSinceAttack + 1);
             state.lastMovementAt = now;
 
             if (!changedLook) return;
@@ -77,13 +82,17 @@ public final class CombatRateCheck {
                     trimRotations(state, now);
                     state.previousDeltaYaw = deltaYaw;
                     state.previousDeltaPitch = deltaPitch;
+                    // Count only a real angle change; no-op look packets are not rotation evidence.
+                    if (Math.abs(deltaYaw) > 0.02 || Math.abs(deltaPitch) > 0.02) {
+                        state.rotationPacketsSinceAttack =
+                                Math.min(1000, state.rotationPacketsSinceAttack + 1);
+                    }
                 }
             }
 
             state.lastYaw = yaw;
             state.lastPitch = pitch;
             state.hasRotation = true;
-            state.rotationPacketsSinceAttack = Math.min(1000, state.rotationPacketsSinceAttack + 1);
         }
     }
 
@@ -315,7 +324,6 @@ public final class CombatRateCheck {
             }
         }
 
-        if (activeYaw < 8 || activePitch < 8) return RotationProfile.EMPTY;
         double yawRepeat = repeatedFraction(yawBins, activeYaw);
         double pitchRepeat = repeatedFraction(pitchBins, activePitch);
         double yawEntropy = entropy(yawBins, activeYaw);
@@ -323,9 +331,13 @@ public final class CombatRateCheck {
         double yawAccelerationCv = coefficientOfVariation(yawAccelerationSum, yawAccelerationSquares, activeYaw);
         double pitchAccelerationCv = coefficientOfVariation(pitchAccelerationSum, pitchAccelerationSquares, activePitch);
 
-        boolean mechanical = yawRepeat >= 0.56 && pitchRepeat >= 0.56
-                && yawEntropy <= 1.75 && pitchEntropy <= 1.75
-                && yawAccelerationCv <= 0.62 && pitchAccelerationCv <= 0.62;
+        // Evaluate each axis independently. A one-axis combat trace should not be discarded
+        // merely because the player did not materially change the other axis in this window.
+        boolean yawMechanical = activeYaw >= 16
+                && yawRepeat >= 0.60 && yawEntropy <= 1.65 && yawAccelerationCv <= 0.58;
+        boolean pitchMechanical = activePitch >= 16
+                && pitchRepeat >= 0.60 && pitchEntropy <= 1.65 && pitchAccelerationCv <= 0.58;
+        boolean mechanical = yawMechanical || pitchMechanical;
         return new RotationProfile(samples.size(), yawEntropy, pitchEntropy, mechanical);
     }
 
@@ -484,6 +496,8 @@ public final class CombatRateCheck {
             previousDeltaPitch = 0.0;
             evidence = 0.0;
             lastTarget = null;
+            lastWorld = null;
+            lastPosition = null;
         }
     }
 
