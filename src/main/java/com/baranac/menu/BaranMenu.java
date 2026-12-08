@@ -1,6 +1,5 @@
 package com.baranac.menu;
 
-import com.baranac.arena.ArenaManager;
 import com.baranac.checks.BanService;
 import com.baranac.checks.PlayerViolationService;
 import com.baranac.config.BaranConfig;
@@ -18,7 +17,6 @@ import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
-
 import java.io.IOException;
 import java.util.function.BiConsumer;
 
@@ -77,15 +75,9 @@ public final class BaranMenu {
     private static void fill(SimpleInventory inv) {
         for (int i = 0; i < 27; i++) item(inv, i, Items.GRAY_STAINED_GLASS_PANE, " ");
         item(inv, 4, Items.BOOK, "BaranAC durumunu göster");
-        item(inv, 10, Items.ARMOR_STAND, "Test NPC oluştur");
-        item(inv, 11, Items.ZOMBIE_HEAD, "Silahsız PvP antrenman botu");
-        item(inv, 12, Items.BARRIER, "Antrenman botlarını kaldır");
-        item(inv, 13, Items.IRON_CHESTPLATE, "Savunma antrenman kiti");
-        item(inv, 14, Items.BLUE_WOOL, "Arena köşe 1 (pos1)");
-        item(inv, 15, Items.RED_WOOL, "Arena köşe 2 (pos2)");
-        item(inv, 16, Items.EMERALD_BLOCK, "Arena oluştur");
-        item(inv, 17, Items.MAP, "Arena durumunu göster");
-        item(inv, 18, Items.ANVIL, "Otomatik ban: " + (BaranConfig.isAutoBanEnabled() ? "AÇIK" : "KAPALI"));
+        item(inv, 10, Items.ARMOR_STAND, "Hasar almayan test işaretçisi oluştur");
+        item(inv, 13, Items.BELL, "Personel bildirimi önizlemesi");
+        item(inv, 15, Items.ANVIL, "Otomatik ban: " + (BaranConfig.isAutoBanEnabled() ? "AÇIK" : "KAPALI"));
         item(inv, 20, Items.SPYGLASS, "Son işaretlenen oyuncuyu incele");
     }
 
@@ -103,18 +95,12 @@ public final class BaranMenu {
                             (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("grimac") ? "OK" : "YOK")
                             + " | Panda=" +
                             (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("panda-anti-exploit") ? "OK" : "YOK")
-                            + " | Arena=" + ArenaManager.status()), false);
+                            + " | AutoBan=" + BaranConfig.isAutoBanEnabled()), false);
                     player.closeHandledScreen();
                 }
-                case 10 -> { player.closeHandledScreen(); PracticeSpawner.spawnNpc(player); }
-                case 11 -> { player.closeHandledScreen(); PracticeSpawner.spawnBot(player); }
-                case 12 -> { player.closeHandledScreen(); PracticeSpawner.clearBots(player.getServer()); }
-                case 13 -> { player.closeHandledScreen(); PracticeSpawner.givePracticeKit(player); }
-                case 14 -> { ArenaManager.setPos1(player); player.sendMessage(Text.literal("[BaranAC] Arena pos1 kaydedildi."), false); open(player); }
-                case 15 -> { ArenaManager.setPos2(player); player.sendMessage(Text.literal("[BaranAC] Arena pos2 kaydedildi."), false); open(player); }
-                case 16 -> { ArenaManager.create(); player.sendMessage(Text.literal("[BaranAC] Arena oluşturuldu."), false); open(player); }
-                case 17 -> { player.sendMessage(Text.literal("[BaranAC] " + ArenaManager.status()), false); player.closeHandledScreen(); }
-                case 18 -> {
+                case 10 -> { player.closeHandledScreen(); PracticeSpawner.spawnTestMarker(player); }
+                case 13 -> { PlayerViolationService.sendTestAlert(player); player.closeHandledScreen(); }
+                case 15 -> {
                     BaranConfig.setAutoBanEnabled(!BaranConfig.isAutoBanEnabled());
                     player.sendMessage(Text.literal("[BaranAC] Otomatik ban " +
                             (BaranConfig.isAutoBanEnabled() ? "açıldı." : "kapatıldı.")), false);
