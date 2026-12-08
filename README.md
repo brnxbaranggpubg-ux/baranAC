@@ -17,10 +17,9 @@ Panda's Modrinth documentation warns about overlap with Grim's block placement a
 
 Use `/baranac menu` to open the server-side inventory menu. Operator-only menu actions include:
 
-- Create a test NPC (armor stand target).
-- Spawn and clear unarmed vanilla-AI practice mobs.
-- Give a defensive/food practice kit.
-- Set arena corners, create an arena, and inspect its bounds.
+- Check whether GrimAC and Panda Anti-Exploit loaded.
+- Create an inert, invulnerable test marker.
+- Preview the clickable operator alert without creating a real violation.
 - Toggle the optional automatic-ban threshold.
 - Inspect the most recently flagged player.
 
@@ -30,8 +29,7 @@ Commands:
 - `/baranac inspect <player>`: teleports the operator to an online player and opens the review menu.
 - `/baranac punish <player> <reason>`, `/baranac unban <player>`
 - `/baranac autoban on|off`
-- `/baranac npc spawn`, `/baranac bot spawn|clear`, `/baranac kit practice`
-- `/baranac arena pos1|pos2|create|remove|info`
+- `/baranac npc spawn`: create a non-interactive test marker.
 
 ### Staff alerts
 
@@ -39,21 +37,11 @@ A flagged player produces an operator-only message with a persistent counter, fo
 
 `[BaranAC] player KillAura modülü şüphesi 1X — incelemek için tıkla`
 
-The clickable text runs `/baranac inspect <player>`, which teleports the operator to that player and opens the review/ban panel.
+The clickable text runs `/baranac inspect <player>`, which teleports the operator to that player and opens the review/ban panel. `/baranac menu` also includes a test-alert preview that does not increment violation counts or trigger punishment.
 
 ### Punishments
 
 Manual ban and pardon commands use the server's native ban list. Automatic banning defaults to **off**. It can be enabled using `/baranac autoban on` or the management menu. The default threshold is 14 total recorded signals and can be changed in `config/baranac.properties`. Because heuristic detections can be false positives, review evidence before enabling automatic punishments.
-
-### Arena
-
-Set both corners while standing in the same dimension, then use `/baranac arena create`. By default, the arena is only a saved region; normal PvP outside remains unchanged. To restrict player-versus-player damage to players inside the configured arena, set:
-
-```properties
-arena.restrict-pvp-outside=true
-```
-
-This switch defaults to false. It is not a world-border or region-protection plugin.
 
 ## Configuration
 
@@ -65,14 +53,13 @@ combat.max-attacks-per-second=28
 alerts.cooldown-ms=5000
 punishment.auto-ban=false
 punishment.auto-ban-violations=14
-arena.restrict-pvp-outside=false
 ```
 
 Violation totals and a timestamped review log are stored under `config/baranac/`.
 
 ## Version support
 
-This initial artifact is compiled for a **1.21.4 Fabric server runtime**. ViaVersion/ViaFabric protocol translation does not convert the server mod's compiled Minecraft API to every other server version. Other server runtimes need corresponding builds and tests. Client protocol support is not the same as server-runtime compatibility.
+This artifact is compiled for a **1.21.4 Fabric server runtime**. ViaVersion/ViaFabric protocol translation does not convert the server mod's compiled Minecraft API to every other server version. Other server runtimes need corresponding builds and tests. Client protocol support is not the same as server-runtime compatibility.
 
 ## Build
 
@@ -82,11 +69,11 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies the compatible GrimAC and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.11.jar`.
+The build pins and verifies the compatible GrimAC and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.13.jar`.
 
 ## Sources not repackaged
 
-The uploaded Vulcan, Matrix deobfuscation, Spartan, BloodAC, MLSAC, LightSirius, AxyronAC and Ocean sources were reviewed. Those archives are built around Paper/Spigot/Bukkit APIs or compiled plugin binaries, and redistribution rights were not established for several of them. They were not copied into the Fabric JAR. Ocean is a freeze/screenshare administration tool, not an anti-cheat detection engine.
+The uploaded Vulcan, Matrix deobfuscation, Spartan, BloodAC, MLSAC, LightSirius, AxyronAC and Ocean sources were reviewed. Those archives are built around Paper/Spigot/Bukkit APIs or compiled plugin binaries, and redistribution rights were not established for several of them. They were not copied into the Fabric JAR. Ocean is a freeze/screenshare administration tool, not a detection engine.
 
 Fragments AntiCheat is an optional client-and-server mod whitelist system, not a server-only add-on; it requires players to install the client component. Defixus/PointZero and other ARR/proprietary modules are not repackaged.
 
