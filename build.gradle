@@ -3,7 +3,7 @@ plugins {
     id 'maven-publish'
 }
 
-version = '0.1.0-alpha.17'
+version = '0.1.0-alpha.18'
 group = project.maven_group
 base {
     archivesName = project.archives_base_name
@@ -30,21 +30,17 @@ tasks.register('downloadGrimFabric') {
     outputs.dir(generatedResources)
     doLast {
         def mcVersion = project.minecraft_version.toString()
-        def loaders = java.net.URLEncoder.encode('["fabric"]', 'UTF-8')
-        def gameVersions = java.net.URLEncoder.encode("[\"${mcVersion}\"]", 'UTF-8')
-        def apiUrl = "https://api.modrinth.com/v2/project/grimac/version?loaders=${loaders}&game_versions=${gameVersions}"
-        def versions = new groovy.json.JsonSlurper().parse(new URL(apiUrl))
-        def compatible = versions.find { v ->
-            v.version_type == 'release' &&
-                v.loaders?.contains('fabric') &&
-                v.game_versions?.contains(mcVersion) &&
-                v.files && !v.files.isEmpty()
+        // Pinned upstream fix for vanilla Elytra + firework movement prediction.
+        // This alpha build is required because stable GrimAC 2.3.74 lacks the fix.
+        def versionId = 'ChA1smDc' // GrimAC Fabric 2.3.75-2771209
+        def compatible = new groovy.json.JsonSlurper().parse(
+            new URL("https://api.modrinth.com/v2/version/${versionId}")
+        )
+        if (!compatible.loaders?.contains('fabric') || !compatible.game_versions?.contains(mcVersion)) {
+            throw new GradleException("Pinned GrimAC ${compatible.version_number} is not Fabric-compatible with Minecraft ${mcVersion}.")
         }
-        if (compatible == null) {
-            throw new GradleException("No stable GrimAC Fabric artifact found for Minecraft ${mcVersion}.")
-        }
-        def selectedFile = compatible.files.find { it.filename?.toLowerCase()?.contains('fabric') }
-        if (selectedFile == null && compatible.files.size() == 1) selectedFile = compatible.files[0]
+        def selectedFile = compatible.files?.find { it.filename?.toLowerCase()?.contains('fabric') }
+        if (selectedFile == null) selectedFile = compatible.files?.find { it.primary }
         if (selectedFile == null || selectedFile.hashes?.sha512 == null) {
             throw new GradleException('No unambiguous GrimAC Fabric JAR with SHA-512 metadata was found.')
         }
@@ -59,6 +55,8 @@ tasks.register('downloadGrimFabric') {
         def meta = generatedResources.get().dir('META-INF/baranac').asFile
         meta.mkdirs()
         new File(meta, 'grim-version.txt').text = """GrimAC: ${compatible.version_number}
+Version ID: ${versionId}
+Channel: ${compatible.version_type}
 Minecraft: ${mcVersion}
 Loader: Fabric
 SHA-512: ${hash}
