@@ -3,6 +3,7 @@ package com.baranac;
 import com.baranac.checks.CombatRateCheck;
 import com.baranac.checks.PlayerViolationService;
 import com.baranac.checks.SpiderClimbCheck;
+import com.baranac.checks.FlyMotionCheck;
 import com.baranac.command.BaranCommands;
 import com.baranac.config.BaranConfig;
 import net.fabricmc.api.ModInitializer;
@@ -32,10 +33,12 @@ public final class BaranAC implements ModInitializer {
                 {
             CombatRateCheck.clear(handler.getPlayer().getUuid());
             SpiderClimbCheck.clear(handler.getPlayer().getUuid());
+            FlyMotionCheck.clear(handler.getPlayer().getUuid());
         });
 
         BaranCommands.register();
         SpiderClimbCheck.register();
+        FlyMotionCheck.register();
 
         boolean grimMeta = FabricLoader.getInstance().isModLoaded("grimac");
         boolean grimRuntime = FabricLoader.getInstance().isModLoaded("grimac-fabric-intermediary")
