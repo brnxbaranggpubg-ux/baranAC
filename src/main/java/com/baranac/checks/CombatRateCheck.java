@@ -49,7 +49,11 @@ public final class CombatRateCheck {
         String alert = "[BaranAC] CombatRate alert: " + player.getGameProfile().getName()
                 + " reached " + BaranConfig.maxAttacksPerSecond() + "+ attack actions in a 1s window. "
                 + "This is telemetry only; review context before taking action.";
-        player.server.getPlayerManager().getPlayerList().stream()
+        var server = player.getServer();
+        if (server == null) {
+            return;
+        }
+        server.getPlayerManager().getPlayerList().stream()
                 .filter(staff -> staff.hasPermissionLevel(2))
                 .forEach(staff -> staff.sendMessage(Text.literal(alert), false));
     }
