@@ -75,7 +75,7 @@ Minecraft: ${mcVersion}
 Loader: Fabric
 SHA-512: ${actualHash}
 Source: https://github.com/GrimAnticheat/Grim/tree/2.0
-License: GPL-3.0-or-later
+License: GPL-3.0
 """
 
         logger.lifecycle("Packaged verified GrimAC Fabric ${compatible.version_number} for Minecraft ${mcVersion} (${actualHash.substring(0, 16)}…).")
