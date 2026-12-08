@@ -2,6 +2,7 @@ package com.baranac;
 
 import com.baranac.checks.CombatRateCheck;
 import com.baranac.checks.PlayerViolationService;
+import com.baranac.checks.SpiderClimbCheck;
 import com.baranac.command.BaranCommands;
 import com.baranac.config.BaranConfig;
 import net.fabricmc.api.ModInitializer;
@@ -28,9 +29,13 @@ public final class BaranAC implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(PlayerViolationService::setServer);
         ServerLifecycleEvents.SERVER_STOPPING.register(PlayerViolationService::clearServer);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                CombatRateCheck.clear(handler.getPlayer().getUuid()));
+                {
+            CombatRateCheck.clear(handler.getPlayer().getUuid());
+            SpiderClimbCheck.clear(handler.getPlayer().getUuid());
+        });
 
         BaranCommands.register();
+        SpiderClimbCheck.register();
 
         boolean grimMeta = FabricLoader.getInstance().isModLoaded("grimac");
         boolean grimRuntime = FabricLoader.getInstance().isModLoaded("grimac-fabric-intermediary")

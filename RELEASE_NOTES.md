@@ -1,10 +1,9 @@
-## BaranAC 0.1.0-alpha.16
+## BaranAC 0.1.0-alpha.17
 
-- Adds a bridge from successful GrimAC check-alert callbacks into BaranAC review counters and logs.
-- Forwards GrimAC movement checks, including Speed/Simulation and NoSlow, to private in-game messages for online operators.
-- Adds a clearly marked private alert with a clickable teleport-and-review action.
-- Expands inspection summaries to include all stored GrimAC check counters.
-- Improves /baranac status to verify GrimAC's meta-mod and its Fabric runtime module.
-- Keeps GrimAC's native movement prediction and check thresholds unchanged.
+- Adds a server-side Spider movement heuristic for sustained upward movement against ordinary walls without a climbable block.
+- Requires multiple consecutive movement ticks; a single jump is not enough to flag.
+- Excludes creative/spectator flight, elytra, swimming/water, climbable blocks, vehicles and levitation.
+- Spider flags are recorded in operator review counters and private clickable staff alerts.
+- Clears per-player Spider tracking state when a player disconnects.
 
-Alpha status: GitHub Actions verifies compilation and packaging. A live dedicated-server test is still required to confirm in-game movement flags, private operator notifications, and the clickable teleport/review flow.
+Alpha status: compilation and packaging are verified by GitHub Actions. A live dedicated-server test is still required to tune false-positive behavior and verify Spider detection against actual clients.

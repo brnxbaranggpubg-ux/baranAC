@@ -1,6 +1,13 @@
 # BaranAC
 
 
+## Spider / Speed / NoSlow ve operatör uyarıları
+
+- Spider kontrolü, sıradan duvarla temas halindeyken tırmanılabilir blok olmadan art arda yukarı hareketi izler.
+- Tek zıplama doğrudan ihlal sayılmaz; kontrol birkaç ardışık sunucu tikinde aynı hareket örüntüsünü arar.
+- Yaratıcı/uçuş, spectator, su, merdiven/sarmaşık, araç ve levitation gibi meşru hareket durumları kontrol dışında tutulur.
+- Spider sinyalleri operatörlere özel tıklanabilir inceleme bildirimi gönderir.
+
 ## Speed / NoSlow ve operatör uyarıları
 
 - Speed hilesi, GrimAC'in hareket tahmini / Simulation kontrolü tarafından değerlendirilir.
