@@ -59,7 +59,7 @@ public final class AntiXray {
             if ((neighborPos.getX() >> 4) != (sourceChunk.getStartX() >> 4)
                     || (neighborPos.getZ() >> 4) != (sourceChunk.getStartZ() >> 4)) return false;
             BlockState neighbor = world.getBlockState(neighborPos);
-            if (!neighbor.isOpaqueFullCube(world, neighborPos) && !isEnabledTarget(neighbor)) return false;
+            if (!neighbor.isOpaqueFullCube() && !isEnabledTarget(neighbor)) return false;
         }
         return true;
     }
