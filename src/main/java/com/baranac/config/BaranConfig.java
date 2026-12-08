@@ -15,7 +15,6 @@ public final class BaranConfig {
     private static volatile long alertCooldownMillis = 5_000L;
     private static volatile boolean autoBanEnabled = false;
     private static volatile int autoBanViolations = 14;
-    private static volatile boolean restrictPvpToArena = false;
 
     private BaranConfig() {}
 
@@ -28,7 +27,6 @@ public final class BaranConfig {
             p.setProperty("alerts.cooldown-ms", "5000");
             p.setProperty("punishment.auto-ban", "false");
             p.setProperty("punishment.auto-ban-violations", "14");
-            p.setProperty("arena.restrict-pvp-outside", "false");
             try (OutputStream out = Files.newOutputStream(FILE)) {
                 p.store(out, "BaranAC configuration. Auto-ban defaults to off.");
             }
@@ -39,7 +37,6 @@ public final class BaranConfig {
         alertCooldownMillis = clamp(parseLong(p, "alerts.cooldown-ms", 5_000L), 1_000L, 60_000L);
         autoBanEnabled = Boolean.parseBoolean(p.getProperty("punishment.auto-ban", "false"));
         autoBanViolations = clamp(parseInt(p, "punishment.auto-ban-violations", 14), 5, 100);
-        restrictPvpToArena = Boolean.parseBoolean(p.getProperty("arena.restrict-pvp-outside", "false"));
     }
 
     private static int parseInt(Properties p, String key, int fallback) {
@@ -70,5 +67,4 @@ public final class BaranConfig {
     public static long alertCooldownMillis() { return alertCooldownMillis; }
     public static boolean isAutoBanEnabled() { return autoBanEnabled; }
     public static int autoBanViolations() { return autoBanViolations; }
-    public static boolean restrictPvpToArena() { return restrictPvpToArena; }
 }
