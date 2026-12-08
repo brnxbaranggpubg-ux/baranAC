@@ -3,7 +3,7 @@ plugins {
     id 'maven-publish'
 }
 
-version = '0.1.0-alpha.19'
+version = project.property('mod_version').toString()
 group = project.maven_group
 base {
     archivesName = project.archives_base_name
@@ -119,6 +119,38 @@ tasks.named('processResources') {
     filesMatching('fabric.mod.json') {
         expand 'version': project.version
     }
+}
+
+
+tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach {
+    archiveVersion.set(project.version.toString())
+}
+
+tasks.register('verifyReleaseVersion') {
+    dependsOn tasks.named('remapJar')
+    doLast {
+        def expectedVersion = project.version.toString()
+        def archive = tasks.named('remapJar').get().archiveFile.get().asFile
+        if (!archive.name.endsWith("-${expectedVersion}.jar")) {
+            throw new GradleException("Unexpected release archive name: ${archive.name}; expected version ${expectedVersion}.")
+        }
+        def jarFile = new java.util.zip.ZipFile(archive)
+        try {
+            def metadataEntry = jarFile.getEntry('fabric.mod.json')
+            if (metadataEntry == null) throw new GradleException('Release JAR is missing fabric.mod.json.')
+            def metadata = new groovy.json.JsonSlurper().parse(jarFile.getInputStream(metadataEntry))
+            if (metadata.version?.toString() != expectedVersion) {
+                throw new GradleException("JAR metadata version ${metadata.version} does not match project version ${expectedVersion}.")
+            }
+        } finally {
+            jarFile.close()
+        }
+        logger.lifecycle("Verified release archive ${archive.name} and fabric.mod.json version ${expectedVersion}.")
+    }
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('verifyReleaseVersion')
 }
 
 java {
