@@ -1,7 +1,6 @@
 package com.baranac.config;
 
 import net.fabricmc.loader.api.FabricLoader;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -10,71 +9,66 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 public final class BaranConfig {
-    private static final Path FILE = FabricLoader.getInstance()
-            .getConfigDir()
-            .resolve("baranac.properties");
-
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("baranac.properties");
     private static volatile boolean enabled = true;
     private static volatile int maxAttacksPerSecond = 28;
     private static volatile long alertCooldownMillis = 5_000L;
+    private static volatile boolean autoBanEnabled = false;
+    private static volatile int autoBanViolations = 14;
+    private static volatile boolean restrictPvpToArena = false;
 
-    private BaranConfig() {
-    }
+    private BaranConfig() {}
 
     public static synchronized void load() throws IOException {
-        Properties properties = new Properties();
+        Properties p = new Properties();
         if (Files.notExists(FILE)) {
             Files.createDirectories(FILE.getParent());
-            properties.setProperty("enabled", "true");
-            properties.setProperty("combat.max-attacks-per-second", "28");
-            properties.setProperty("alerts.cooldown-ms", "5000");
-            try (OutputStream output = Files.newOutputStream(FILE)) {
-                properties.store(output, "BaranAC configuration. Detection is alert-only; no automatic punishments.");
+            p.setProperty("enabled", "true");
+            p.setProperty("combat.max-attacks-per-second", "28");
+            p.setProperty("alerts.cooldown-ms", "5000");
+            p.setProperty("punishment.auto-ban", "false");
+            p.setProperty("punishment.auto-ban-violations", "14");
+            p.setProperty("arena.restrict-pvp-outside", "false");
+            try (OutputStream out = Files.newOutputStream(FILE)) {
+                p.store(out, "BaranAC configuration. Auto-ban defaults to off.");
             }
         }
-
-        try (InputStream input = Files.newInputStream(FILE)) {
-            properties.load(input);
-        }
-
-        enabled = Boolean.parseBoolean(properties.getProperty("enabled", "true"));
-        maxAttacksPerSecond = clamp(parseInt(properties, "combat.max-attacks-per-second", 28), 12, 60);
-        alertCooldownMillis = clamp(parseLong(properties, "alerts.cooldown-ms", 5_000L), 1_000L, 60_000L);
+        try (InputStream in = Files.newInputStream(FILE)) { p.load(in); }
+        enabled = Boolean.parseBoolean(p.getProperty("enabled", "true"));
+        maxAttacksPerSecond = clamp(parseInt(p, "combat.max-attacks-per-second", 28), 12, 60);
+        alertCooldownMillis = clamp(parseLong(p, "alerts.cooldown-ms", 5_000L), 1_000L, 60_000L);
+        autoBanEnabled = Boolean.parseBoolean(p.getProperty("punishment.auto-ban", "false"));
+        autoBanViolations = clamp(parseInt(p, "punishment.auto-ban-violations", 14), 5, 100);
+        restrictPvpToArena = Boolean.parseBoolean(p.getProperty("arena.restrict-pvp-outside", "false"));
     }
 
-    private static int parseInt(Properties properties, String key, int fallback) {
-        try {
-            return Integer.parseInt(properties.getProperty(key, Integer.toString(fallback)).trim());
-        } catch (NumberFormatException ignored) {
-            return fallback;
-        }
+    private static int parseInt(Properties p, String key, int fallback) {
+        try { return Integer.parseInt(p.getProperty(key, Integer.toString(fallback)).trim()); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+    private static long parseLong(Properties p, String key, long fallback) {
+        try { return Long.parseLong(p.getProperty(key, Long.toString(fallback)).trim()); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+    private static int clamp(int n, int min, int max) { return Math.max(min, Math.min(max, n)); }
+    private static long clamp(long n, long min, long max) { return Math.max(min, Math.min(max, n)); }
+
+    private static synchronized void update(String key, String value) throws IOException {
+        Properties p = new Properties();
+        if (Files.exists(FILE)) try (InputStream in = Files.newInputStream(FILE)) { p.load(in); }
+        p.setProperty(key, value);
+        Files.createDirectories(FILE.getParent());
+        try (OutputStream out = Files.newOutputStream(FILE)) { p.store(out, "BaranAC configuration"); }
+        load();
     }
 
-    private static long parseLong(Properties properties, String key, long fallback) {
-        try {
-            return Long.parseLong(properties.getProperty(key, Long.toString(fallback)).trim());
-        } catch (NumberFormatException ignored) {
-            return fallback;
-        }
+    public static void setAutoBanEnabled(boolean value) throws IOException {
+        update("punishment.auto-ban", Boolean.toString(value));
     }
-
-    private static int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    private static long clamp(long value, long min, long max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    public static boolean isEnabled() {
-        return enabled;
-    }
-
-    public static int maxAttacksPerSecond() {
-        return maxAttacksPerSecond;
-    }
-
-    public static long alertCooldownMillis() {
-        return alertCooldownMillis;
-    }
+    public static boolean isEnabled() { return enabled; }
+    public static int maxAttacksPerSecond() { return maxAttacksPerSecond; }
+    public static long alertCooldownMillis() { return alertCooldownMillis; }
+    public static boolean isAutoBanEnabled() { return autoBanEnabled; }
+    public static int autoBanViolations() { return autoBanViolations; }
+    public static boolean restrictPvpToArena() { return restrictPvpToArena; }
 }

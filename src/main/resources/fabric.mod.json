@@ -3,7 +3,7 @@
   "id": "baranac",
   "version": "${version}",
   "name": "BaranAC",
-  "description": "Server-side Fabric anti-cheat bundle powered by GrimAC, with BaranAC administration and supplementary checks.",
+  "description": "Server-side Fabric anti-cheat bundle powered by GrimAC and Panda Anti-Exploit, with BaranAC administration, practice tools and staff review.",
   "authors": ["BaranAC Team"],
   "contact": {
     "homepage": "https://github.com/brnxbaranggpubg-ux/baranAC",
@@ -16,7 +16,8 @@
   },
   "mixins": ["baranac.mixins.json"],
   "jars": [
-    { "file": "META-INF/jars/grimac-fabric.jar" }
+    { "file": "META-INF/jars/grimac-fabric.jar" },
+    { "file": "META-INF/jars/panda-anti-exploit.jar" }
   ],
   "depends": {
     "fabricloader": ">=0.16.10",
