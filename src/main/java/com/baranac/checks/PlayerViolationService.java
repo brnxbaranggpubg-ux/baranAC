@@ -103,6 +103,18 @@ public final class PlayerViolationService {
         return name + " | KillAura=" + aura + "X | AutoClicker=" + clicker + "X | Total=" + total(id) + "X";
     }
 
+    public static void sendTestAlert(ServerPlayerEntity staff) {
+        Text message = Text.literal("[BaranAC TEST] ").styled(s -> s.withColor(Formatting.AQUA))
+                .append(Text.literal(staff.getGameProfile().getName() + " ").styled(s -> s.withColor(Formatting.WHITE)))
+                .append(Text.literal("personel bildirimi önizlemesi — incelemek için tıkla")
+                        .styled(s -> s.withColor(Formatting.GREEN).withUnderline(true)
+                                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
+                                        "/baranac inspect " + staff.getGameProfile().getName()))));
+        staff.getServer().getPlayerManager().getPlayerList().stream()
+                .filter(player -> player.hasPermissionLevel(2))
+                .forEach(player -> player.sendMessage(message, false));
+    }
+
     public static String lastPlayerName() { return lastPlayerName; }
 
     private static String safeModule(String module) { return module.replaceAll("[^A-Za-z0-9_-]", "_"); }
