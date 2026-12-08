@@ -5,6 +5,7 @@ import com.baranac.checks.BanService;
 import com.baranac.checks.PlayerViolationService;
 import com.baranac.config.BaranConfig;
 import com.baranac.practice.PracticeSpawner;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.Item;
@@ -90,7 +91,7 @@ public final class BaranMenu {
 
     private static void item(SimpleInventory inventory, int slot, Item item, String name) {
         ItemStack stack = new ItemStack(item);
-        stack.setCustomName(Text.literal(name).styled(style -> style.withColor(Formatting.YELLOW)));
+        stack.set(DataComponentTypes.CUSTOM_NAME, Text.literal(name).styled(style -> style.withColor(Formatting.YELLOW)));
         inventory.setStack(slot, stack);
     }
 
