@@ -83,6 +83,12 @@ License: GPL-3.0-or-later
     }
 }
 
+tasks.named('sourcesJar') {
+    dependsOn tasks.named('downloadGrimFabric')
+    // The executable GrimAC JAR is nested in the runtime artifact, not in the sources archive.
+    exclude 'META-INF/jars/**'
+}
+
 tasks.named('processResources') {
     dependsOn tasks.named('downloadGrimFabric')
     inputs.property 'version', project.version
