@@ -8,6 +8,14 @@
 - Yaratıcı/uçuş, spectator, su, merdiven/sarmaşık, araç ve levitation gibi meşru hareket durumları kontrol dışında tutulur.
 - Spider sinyalleri operatörlere özel tıklanabilir inceleme bildirimi gönderir.
 
+## Elytra + havai fişek ve Timer kontrolleri
+
+- GrimAC, vanilla Elytra roket ivmesini fizik tabanlı tahmin eden **2.3.75-2771209** düzeltmesiyle paketlenir. Sabit ve yapay bir blok/s sınırı koyulmaz; normal 1.21.4 uçuşu, iniş ivmesi ve meşru havai fişek itişi korunur.
+- Önceki 2.3.74 paketi, Elytra/havai fişek hareket tahminindeki bu düzeltmeyi içermiyordu.
+- Timer denetimi GrimAC'in yerleşik **TimerA / TickTimer** kontrolleriyle yapılır. Gecikme telafisi varsayılan 120 ms olarak bırakılır; sadece paket sayısına göre sert bir 20 paket/s sınırı uygulanmaz.
+- Timer ve Elytra/Simulation bayrakları BaranAC inceleme sayacına ve çevrimiçi operatörlere özel tıklanabilir uyarıya aktarılır.
+- Upstream Elytra düzeltmesi: https://github.com/GrimAnticheat/Grim/commit/27712090a6fee4bb9a7411b46b4c28e3dff62854
+
 ## Speed / NoSlow ve operatör uyarıları
 
 - Speed hilesi, GrimAC'in hareket tahmini / Simulation kontrolü tarafından değerlendirilir.
@@ -22,7 +30,7 @@ BaranAC is a server-side Fabric anti-cheat distribution. The current alpha targe
 
 ## Included engines
 
-- **GrimAC Fabric**: primary movement simulation engine. The compatible official Fabric artifact is downloaded during build and verified against its published SHA-512.
+- **GrimAC Fabric 2.3.75-2771209**: movement simulation engine. The pinned Modrinth Fabric artifact includes vanilla Elytra rocket-boost prediction instead of the permissive uncertainty-box approximation. The build verifies the published SHA-512.
 - **Panda Anti-Exploit 1.0.2_1.21.4**: pinned Modrinth Fabric server-side add-on for combat reach, wall-hit and hit-angle validation plus entity/interaction/packet exploit protections. This exact 1.21.4 file is an **Alpha** release and is published under CC0-1.0. Build downloads Modrinth version ID `mlIuYgS3` and verifies SHA-512 before packaging.
 - **BaranAC telemetry**: supplementary attack-rate/timing and suspicious rapid-target-switch signals for KillAura and AutoClicker review. These are heuristic alerts, not proof of cheating.
 - Fabric API is nested. Fabric Loader is still required on the server.
@@ -109,7 +117,7 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies the compatible GrimAC and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.15.jar`.
+The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.18.jar`.
 
 ## Sources not repackaged
 
