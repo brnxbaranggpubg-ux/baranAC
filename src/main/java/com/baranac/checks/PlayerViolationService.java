@@ -14,6 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,6 +29,7 @@ public final class PlayerViolationService {
     private static final Properties DATA = new Properties();
     private static final Map<String, Long> ALERT_TIMES = new ConcurrentHashMap<>();
     private static final Map<UUID, Boolean> autoBanned = new ConcurrentHashMap<>();
+    private static volatile MinecraftServer server;
     private static volatile String lastPlayerName = "";
 
     private PlayerViolationService() {}
@@ -36,6 +40,29 @@ public final class PlayerViolationService {
             try (var in = Files.newInputStream(DATA_FILE)) { DATA.load(in); }
         }
         lastPlayerName = DATA.getProperty("last.player", "");
+    }
+
+    public static void setServer(MinecraftServer startedServer) {
+        server = startedServer;
+    }
+
+    public static void clearServer(MinecraftServer stoppingServer) {
+        if (server == stoppingServer) server = null;
+    }
+
+    /** Forward actual GrimAC flags to the server thread before touching Minecraft state. */
+    public static void flagFromGrim(UUID playerId, String playerName, String checkName, String evidence) {
+        MinecraftServer current = server;
+        if (current == null || !BaranConfig.isEnabled()) return;
+
+        Runnable task = () -> {
+            if (server != current) return;
+            ServerPlayerEntity player = current.getPlayerManager().getPlayer(playerId);
+            if (player != null) flag(player, "Grim_" + safeModule(checkName), evidence);
+        };
+
+        if (current.isOnThread()) task.run();
+        else current.execute(task);
     }
 
     public static void flag(ServerPlayerEntity player, String module, String evidence) {
@@ -60,17 +87,29 @@ public final class PlayerViolationService {
         long previous = ALERT_TIMES.getOrDefault(alertKey, 0L);
         if (now - previous >= BaranConfig.alertCooldownMillis()) {
             ALERT_TIMES.put(alertKey, now);
-            Text message = Text.literal("[BaranAC] ").styled(s -> s.withColor(Formatting.RED))
-                    .append(Text.literal(player.getGameProfile().getName() + " ").styled(s -> s.withColor(Formatting.WHITE)))
-                    .append(Text.literal(keyModule + " modülü şüphesi ").styled(s -> s.withColor(Formatting.YELLOW)))
-                    .append(Text.literal(count + "X ").styled(s -> s.withColor(Formatting.RED)))
-                    .append(Text.literal("incelemek için tıkla")
+            String displayModule = displayModule(keyModule);
+            String detail = clean(evidence);
+            if (detail.length() > 120) detail = detail.substring(0, 117) + "...";
+
+            Text message = Text.literal("[BaranAC • ÖZEL UYARI] ")
+                    .styled(s -> s.withColor(Formatting.RED).withBold(true))
+                    .append(Text.literal(player.getGameProfile().getName() + " ")
+                            .styled(s -> s.withColor(Formatting.WHITE)))
+                    .append(Text.literal(displayModule + " şüphesi ")
+                            .styled(s -> s.withColor(Formatting.YELLOW)))
+                    .append(Text.literal(count + "X")
+                            .styled(s -> s.withColor(Formatting.RED)))
+                    .append(Text.literal(detail.isBlank() ? "" : " | " + detail)
+                            .styled(s -> s.withColor(Formatting.GRAY)))
+                    .append(Text.literal("  [Işınlan ve incele]")
                             .styled(s -> s.withColor(Formatting.GREEN).withUnderline(true)
                                     .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
                                             "/baranac inspect " + player.getGameProfile().getName()))));
-            MinecraftServer server = player.getServer();
-            if (server != null) {
-                server.getPlayerManager().getPlayerList().stream()
+
+            MinecraftServer current = player.getServer();
+            if (current != null) {
+                // Each operator receives their own message; this is not a public broadcast.
+                current.getPlayerManager().getPlayerList().stream()
                         .filter(staff -> staff.hasPermissionLevel(2))
                         .forEach(staff -> staff.sendMessage(message, false));
             }
@@ -98,14 +137,23 @@ public final class PlayerViolationService {
 
     public static synchronized String summary(UUID id) {
         String name = DATA.getProperty("player." + id + ".name", id.toString());
-        int aura = count(id, "KillAura");
-        int clicker = count(id, "AutoClicker");
-        return name + " | KillAura=" + aura + "X | AutoClicker=" + clicker + "X | Total=" + total(id) + "X";
+        String prefix = "player." + id + ".";
+        List<String> signals = new ArrayList<>();
+        for (String key : DATA.stringPropertyNames()) {
+            if (key.startsWith(prefix) && !key.endsWith(".name")) {
+                signals.add(key.substring(prefix.length()) + "=" + parse(DATA.getProperty(key, "0")) + "X");
+            }
+        }
+        signals.sort(Comparator.naturalOrder());
+        return name + " | " + (signals.isEmpty() ? "Henüz sinyal yok" : String.join(", ", signals))
+                + " | Total=" + total(id) + "X";
     }
 
     public static void sendTestAlert(ServerPlayerEntity staff) {
-        Text message = Text.literal("[BaranAC TEST] ").styled(s -> s.withColor(Formatting.AQUA))
-                .append(Text.literal(staff.getGameProfile().getName() + " ").styled(s -> s.withColor(Formatting.WHITE)))
+        Text message = Text.literal("[BaranAC • ÖZEL TEST] ")
+                .styled(s -> s.withColor(Formatting.AQUA).withBold(true))
+                .append(Text.literal(staff.getGameProfile().getName() + " ")
+                        .styled(s -> s.withColor(Formatting.WHITE)))
                 .append(Text.literal("personel bildirimi önizlemesi — incelemek için tıkla")
                         .styled(s -> s.withColor(Formatting.GREEN).withUnderline(true)
                                 .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
@@ -117,14 +165,27 @@ public final class PlayerViolationService {
 
     public static String lastPlayerName() { return lastPlayerName; }
 
-    private static String safeModule(String module) { return module.replaceAll("[^A-Za-z0-9_-]", "_"); }
+    private static String displayModule(String module) {
+        if (module.equals("Grim_Simulation")) return "Speed / Simulation";
+        if (module.equals("Grim_NoSlow")) return "NoSlow";
+        if (module.startsWith("Grim_")) return "Grim " + module.substring(5);
+        return module;
+    }
+
+    private static String safeModule(String module) {
+        if (module == null || module.isBlank()) return "Unknown";
+        return module.replaceAll("[^A-Za-z0-9_-]", "_");
+    }
+
     private static int parse(String value) {
         try { return Math.max(0, Integer.parseInt(value)); }
         catch (RuntimeException ignored) { return 0; }
     }
+
     private static String clean(String value) {
-        return value == null ? "" : value.replace('\n', ' ').replace('\r', ' ').replace('|', '/');
+        return value == null ? "" : value.replace('\\n', ' ').replace('\\r', ' ').replace('|', '/');
     }
+
     private static synchronized void save() {
         try {
             Files.createDirectories(DIRECTORY);
@@ -133,6 +194,7 @@ public final class PlayerViolationService {
             }
         } catch (IOException ignored) {}
     }
+
     private static void appendLog(String line) {
         try {
             Files.createDirectories(DIRECTORY);

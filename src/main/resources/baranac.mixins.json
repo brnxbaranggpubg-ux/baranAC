@@ -3,7 +3,8 @@
   "package": "com.baranac.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ServerPlayNetworkHandlerMixin"
+    "ServerPlayNetworkHandlerMixin",
+    "GrimCheckFlagMixin"
   ],
   "injectors": {
     "defaultRequire": 1

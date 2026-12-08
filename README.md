@@ -1,5 +1,16 @@
 # BaranAC
 
+
+## Speed / NoSlow ve operatör uyarıları
+
+- Speed hilesi, GrimAC'in hareket tahmini / Simulation kontrolü tarafından değerlendirilir.
+- NoSlow, GrimAC'in ayrı NoSlow hareket kontrolü tarafından değerlendirilir.
+- BaranAC, başarılı GrimAC kontrol bayraklarını inceleme kaydına aktarır. GrimAC'in kontrol motorunu veya eşiklerini değiştirmez.
+- Tespit oluştuğunda her çevrimiçi operatöre ayrı özel oyun içi mesaj gider; bu genel sohbet yayını değildir.
+- Mesajdaki **Işınlan ve incele** bağlantısı /baranac inspect <oyuncu> komutunu çalıştırır, operatörü oyuncuya ışınlar ve inceleme panelini açar.
+- /baranac status çıktısı hem GrimAC ana modülünün hem de 1.21.4 Fabric çalışma modülünün yüklü olup olmadığını gösterir.
+
+
 BaranAC is a server-side Fabric anti-cheat distribution. The current alpha targets **Minecraft Java 1.21.4**, Java 21+, and Fabric Loader. It packages GrimAC, Panda Anti-Exploit and Fabric API into one installable BaranAC JAR.
 
 ## Included engines

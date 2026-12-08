@@ -26,10 +26,16 @@ public final class BaranCommands {
                             return 1;
                         }))
                         .then(CommandManager.literal("status").executes(ctx -> {
-                            boolean grim = FabricLoader.getInstance().isModLoaded("grimac");
-                            boolean panda = FabricLoader.getInstance().isModLoaded("panda-anti-exploit");
+                            boolean grimMeta = FabricLoader.getInstance().isModLoaded("grimac");
+                            boolean grimRuntime = FabricLoader.getInstance().isModLoaded("grimac-fabric-intermediary")
+                                    || FabricLoader.getInstance().isModLoaded("grimac-fabric-official");
+                            boolean panda = FabricLoader.getInstance().isModLoaded("panda-ac")
+                                    || FabricLoader.getInstance().isModLoaded("panda-anti-exploit");
                             ctx.getSource().sendFeedback(() -> Text.literal(
-                                    "[BaranAC] Active | GrimAC=" + grim + " | Panda=" + panda
+                                    "[BaranAC] GrimAC=" + (grimMeta && grimRuntime)
+                                            + " (meta=" + grimMeta + ", runtime=" + grimRuntime + ")"
+                                            + " | Speed/Simulation + NoSlow=" + (grimMeta && grimRuntime)
+                                            + " | Panda=" + panda
                                             + " | AutoBan=" + BaranConfig.isAutoBanEnabled()), false);
                             return 1;
                         }))

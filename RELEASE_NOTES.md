@@ -1,9 +1,10 @@
-## BaranAC 0.1.0-alpha.15
+## BaranAC 0.1.0-alpha.16
 
-- Replaces the fragile ArmorStand marker with a player-shaped Fabric FakePlayer practice target.
-- Routes hits through the normal ServerPlayerEntity damage path, then restores health after accepted hits so repeated testing does not destroy the target.
-- Gives the target a 1,024 health ceiling and full knockback resistance without equipping armor.
-- Adds `/baranac npc remove`; repeated `/baranac npc spawn` calls reposition and heal the existing target.
-- Updates the management menu and README with the new fake-player behavior and its server-side-only nature.
+- Adds a bridge from successful GrimAC check-alert callbacks into BaranAC review counters and logs.
+- Forwards GrimAC movement checks, including Speed/Simulation and NoSlow, to private in-game messages for online operators.
+- Adds a clearly marked private alert with a clickable teleport-and-review action.
+- Expands inspection summaries to include all stored GrimAC check counters.
+- Improves /baranac status to verify GrimAC's meta-mod and its Fabric runtime module.
+- Keeps GrimAC's native movement prediction and check thresholds unchanged.
 
-Alpha status: GitHub Actions verifies compilation and packaging. A live dedicated-server runtime test is still required. The practice target is an internal server-side fake-player entity, not a real authenticated client connection.
+Alpha status: GitHub Actions verifies compilation and packaging. A live dedicated-server test is still required to confirm in-game movement flags, private operator notifications, and the clickable teleport/review flow.

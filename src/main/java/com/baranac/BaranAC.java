@@ -5,6 +5,7 @@ import com.baranac.checks.PlayerViolationService;
 import com.baranac.command.BaranCommands;
 import com.baranac.config.BaranConfig;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
@@ -23,12 +24,24 @@ public final class BaranAC implements ModInitializer {
         } catch (IOException exception) {
             throw new IllegalStateException("Could not load BaranAC data", exception);
         }
+
+        ServerLifecycleEvents.SERVER_STARTED.register(PlayerViolationService::setServer);
+        ServerLifecycleEvents.SERVER_STOPPING.register(PlayerViolationService::clearServer);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
                 CombatRateCheck.clear(handler.getPlayer().getUuid()));
+
         BaranCommands.register();
-        LOGGER.info("BaranAC initialized. GrimAC={}, PandaAntiExploit={}, autoBan={}",
-                FabricLoader.getInstance().isModLoaded("grimac"),
-                FabricLoader.getInstance().isModLoaded("panda-anti-exploit"),
-                BaranConfig.isAutoBanEnabled());
+
+        boolean grimMeta = FabricLoader.getInstance().isModLoaded("grimac");
+        boolean grimRuntime = FabricLoader.getInstance().isModLoaded("grimac-fabric-intermediary")
+                || FabricLoader.getInstance().isModLoaded("grimac-fabric-official");
+        boolean panda = FabricLoader.getInstance().isModLoaded("panda-ac")
+                || FabricLoader.getInstance().isModLoaded("panda-anti-exploit");
+
+        LOGGER.info("BaranAC initialized. GrimAC meta={}, runtime={}, PandaAntiExploit={}, autoBan={}",
+                grimMeta, grimRuntime, panda, BaranConfig.isAutoBanEnabled());
+        if (!grimMeta || !grimRuntime) {
+            LOGGER.warn("GrimAC Fabric runtime was not detected. Speed/Simulation and NoSlow checks may not be active.");
+        }
     }
 }
