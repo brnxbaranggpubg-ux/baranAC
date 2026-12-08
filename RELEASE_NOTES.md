@@ -1,12 +1,8 @@
-## BaranAC 0.1.0-alpha.13
+## BaranAC 0.1.0-alpha.14
 
-- Bundles pinned Panda Anti-Exploit 1.0.2_1.21.4 as a nested Fabric server mod; build verifies its SHA-512.
-- Retains GrimAC as the main movement simulation engine and Fabric API as a nested dependency.
-- Adds supplementary alert-only KillAura/AutoClicker telemetry for rapid target switching, repeated unusual hit angles and regularized attack timing.
-- Adds clickable operator alerts with per-module persistent X counters and an inspect/teleport workflow.
-- Adds anti-cheat admin inventory menu, inert test marker and non-punitive alert preview.
-- Adds manual ban/pardon controls and opt-in automatic bans (off by default).
-- Adds persistent violation counters and review log.
-- Removes PvP training/arena features from the distributed build.
+- Documents compatibility with authenticated and offline-mode Fabric servers.
+- Clarifies that BaranAC never disables account authentication automatically; offline mode must be deliberately enabled by the server owner in `server.properties`.
+- Adds the offline-mode identity-spoofing and authentication warning to the installation documentation.
+- Keeps the existing anti-cheat bundle and server-side administration features unchanged.
 
-Alpha status: compilation and packaging are verified by GitHub Actions; a live dedicated-server test is still required. Heuristic signals can be false positives; keep auto-ban off until the server has been tested and thresholds tuned.
+Alpha status: this release verifies compilation and packaging through GitHub Actions. A live dedicated-server runtime test is still required. Offline mode does not authenticate Minecraft account identities; use an appropriate login/authentication arrangement when allowing offline-mode access.

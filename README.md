@@ -9,6 +9,21 @@ BaranAC is a server-side Fabric anti-cheat distribution. The current alpha targe
 - **BaranAC telemetry**: supplementary attack-rate/timing and suspicious rapid-target-switch signals for KillAura and AutoClicker review. These are heuristic alerts, not proof of cheating.
 - Fabric API is nested. Fabric Loader is still required on the server.
 
+## Offline-mode / cracked-client compatibility
+
+BaranAC can run on a Fabric server configured for either authenticated accounts (`online-mode=true`) or offline-mode clients (`online-mode=false`). Players do not need to install BaranAC on their own clients.
+
+**Installing BaranAC does not automatically change the server's authentication setting.** BaranAC intentionally does not rewrite `server.properties` to disable account authentication without the server owner's explicit action.
+
+To intentionally allow offline-mode clients, the server owner must:
+1. Stop the server and make a backup of `server.properties`.
+2. Open `server.properties` and set `online-mode=false`.
+3. Start the server again.
+
+This setting is read when the server starts, so a restart is required. With offline mode enabled, Minecraft account sessions are not authenticated by Mojang/Microsoft. A player may be able to join while claiming another player's username. Do not treat offline-mode usernames or UUIDs as verified identities. Protect operator access and use a suitable login/authentication system or an authenticated proxy setup. BaranAC is an anti-cheat, not an account-authentication or login plugin.
+
+For public servers, keep `online-mode=true` unless you have deliberately configured a secure authentication arrangement for offline-mode access.
+
 ## Important Grim/Panda configuration
 
 Panda's Modrinth documentation warns about overlap with Grim's block placement and breaking checks. Review the Panda documentation before enabling overlapping checks. The build does **not** overwrite the server's Grim configuration automatically.
@@ -69,7 +84,7 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies the compatible GrimAC and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.13.jar`.
+The build pins and verifies the compatible GrimAC and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.14.jar`.
 
 ## Sources not repackaged
 
