@@ -75,7 +75,7 @@ public final class BaranMenu {
     private static void fill(SimpleInventory inv) {
         for (int i = 0; i < 27; i++) item(inv, i, Items.GRAY_STAINED_GLASS_PANE, " ");
         item(inv, 4, Items.BOOK, "BaranAC durumunu göster");
-        item(inv, 10, Items.ARMOR_STAND, "Hasar almayan test işaretçisi oluştur");
+        item(inv, 10, Items.PLAYER_HEAD, "Oyuncu görünümünde dayanıklı test hedefi oluştur");
         item(inv, 13, Items.BELL, "Personel bildirimi önizlemesi");
         item(inv, 15, Items.ANVIL, "Otomatik ban: " + (BaranConfig.isAutoBanEnabled() ? "AÇIK" : "KAPALI"));
         item(inv, 20, Items.SPYGLASS, "Son işaretlenen oyuncuyu incele");
@@ -98,7 +98,7 @@ public final class BaranMenu {
                             + " | AutoBan=" + BaranConfig.isAutoBanEnabled()), false);
                     player.closeHandledScreen();
                 }
-                case 10 -> { player.closeHandledScreen(); PracticeSpawner.spawnTestMarker(player); }
+                case 10 -> { player.closeHandledScreen(); PracticeSpawner.spawnTestPlayer(player); }
                 case 13 -> { PlayerViolationService.sendTestAlert(player); player.closeHandledScreen(); }
                 case 15 -> {
                     BaranConfig.setAutoBanEnabled(!BaranConfig.isAutoBanEnabled());

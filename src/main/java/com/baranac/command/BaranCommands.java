@@ -80,10 +80,15 @@ public final class BaranCommands {
                         .then(CommandManager.literal("autoban")
                                 .then(CommandManager.literal("on").executes(ctx -> setAutoBan(ctx.getSource(), true)))
                                 .then(CommandManager.literal("off").executes(ctx -> setAutoBan(ctx.getSource(), false))))
-                        .then(CommandManager.literal("npc").then(CommandManager.literal("spawn").executes(ctx -> {
-                            PracticeSpawner.spawnTestMarker(ctx.getSource().getPlayerOrThrow());
-                            return 1;
-                        })))));
+                        .then(CommandManager.literal("npc")
+                                .then(CommandManager.literal("spawn").executes(ctx -> {
+                                    PracticeSpawner.spawnTestPlayer(ctx.getSource().getPlayerOrThrow());
+                                    return 1;
+                                }))
+                                .then(CommandManager.literal("remove").executes(ctx -> {
+                                    PracticeSpawner.removeTestPlayer(ctx.getSource().getPlayerOrThrow());
+                                    return 1;
+                                })))));
     }
 
     private static int setAutoBan(ServerCommandSource source, boolean enabled) {

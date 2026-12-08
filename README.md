@@ -33,7 +33,7 @@ Panda's Modrinth documentation warns about overlap with Grim's block placement a
 Use `/baranac menu` to open the server-side inventory menu. Operator-only menu actions include:
 
 - Check whether GrimAC and Panda Anti-Exploit loaded.
-- Create an inert, invulnerable test marker.
+- Create a player-shaped, stationary BaranAC fake-player test target.
 - Preview the clickable operator alert without creating a real violation.
 - Toggle the optional automatic-ban threshold.
 - Inspect the most recently flagged player.
@@ -44,7 +44,14 @@ Commands:
 - `/baranac inspect <player>`: teleports the operator to an online player and opens the review menu.
 - `/baranac punish <player> <reason>`, `/baranac unban <player>`
 - `/baranac autoban on|off`
-- `/baranac npc spawn`: create a non-interactive test marker.
+- `/baranac npc spawn`: create or reposition the `BaranAC_Test` fake-player target beside the operator.
+- `/baranac npc remove`: remove the test target from the operator's current world.
+
+### Practice target behavior
+
+The practice target is a Fabric `FakePlayer` entity based on `ServerPlayerEntity`, so it uses the player entity model and the normal server-side player hit/damage path. It stays stationary, has a high health ceiling and full knockback resistance. After each accepted damage event, its health is restored immediately; this lets staff test repeated hit handling without the target being destroyed by a single hit.
+
+This is an internal server-side fake-player entity, not a real authenticated client connection or a genuine account joining the network. It does not need a Minecraft account and does not add a real client session.
 
 ### Staff alerts
 
@@ -54,7 +61,7 @@ A flagged player produces an operator-only message with a persistent counter, fo
 
 The clickable text runs `/baranac inspect <player>`, which teleports the operator to that player and opens the review/ban panel. `/baranac menu` also includes a test-alert preview that does not increment violation counts or trigger punishment.
 
-### Punishments
+## Punishments
 
 Manual ban and pardon commands use the server's native ban list. Automatic banning defaults to **off**. It can be enabled using `/baranac autoban on` or the management menu. The default threshold is 14 total recorded signals and can be changed in `config/baranac.properties`. Because heuristic detections can be false positives, review evidence before enabling automatic punishments.
 
@@ -84,7 +91,7 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies the compatible GrimAC and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.14.jar`.
+The build pins and verifies the compatible GrimAC and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.15.jar`.
 
 ## Sources not repackaged
 
@@ -99,4 +106,4 @@ Fragments AntiCheat is an optional client-and-server mod whitelist system, not a
 - Panda Anti-Exploit 1.0.2_1.21.4: CC0-1.0; exact release: https://modrinth.com/mod/panda-anti-exploit/version/1.0.2_1.21.4
 - Fabric API: Apache-2.0; source: https://github.com/FabricMC/fabric
 
-No live dedicated-server runtime test has been claimed. GitHub Actions verifies compilation and packaging; an actual server/plugin interaction test is still required.
+No live dedicated-server runtime test has been claimed. GitHub Actions verifies compilation and packaging; an actual server interaction test is still required.
