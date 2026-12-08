@@ -1,3 +1,11 @@
+## BaranAC 0.1.0-alpha.24
+
+- Fixes the Minecraft 1.21.4 Anti-Xray chunk serialization crash.
+- Restricts the chunk-section redirect to `PalettedContainer<BlockState>.writePacket`; biome `ReadableContainer<RegistryEntry<Biome>>` data is no longer passed into the block-state sanitizer.
+- Removes the unchecked biome/block palette type confusion that caused the server tick-loop ClassCastException.
+
+Validation: Java 21 / Fabric 1.21.4 CI build and embedded JAR version verification. Re-test chunk generation and player chunk streaming on the target server before public deployment.
+
 ## BaranAC 0.1.0-alpha.23
 
 - Fix combat telemetry sampling to use vanilla-processed server attacks rather than raw pre-validation interaction packets.
