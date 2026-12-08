@@ -55,7 +55,7 @@ public final class SpiderClimbCheck {
         return BaranConfig.isEnabled()
                 && !player.isCreative() && !player.isSpectator()
                 && !player.getAbilities().allowFlying
-                && !player.isFallFlying() && !player.isSwimming()
+                && !player.isGliding() && !player.isSwimming()
                 && !player.isTouchingWater() && !player.isClimbing()
                 && !player.hasVehicle()
                 && !player.hasStatusEffect(StatusEffects.LEVITATION);
