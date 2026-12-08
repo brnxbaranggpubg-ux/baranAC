@@ -1,3 +1,14 @@
+## BaranAC 0.1.0-alpha.23
+
+- Fix combat telemetry sampling to use vanilla-processed server attacks rather than raw pre-validation interaction packets.
+- Count only meaningful player position and yaw/pitch changes in the multi-target sequence analysis.
+- Evaluate repeated rotation patterns independently on yaw and pitch while retaining multi-signal evidence confirmation.
+- Revise Spider detection to compare sustained wall-contact ascent against vanilla gravity/drag and exclude slow-falling contexts.
+- Add a documented catalogue screening of 26 Modrinth/GitHub anti-cheat projects and their platform, version, and license limits.
+- Keep the existing module architecture; no additional anti-cheat detection module was introduced.
+
+Validation: Java 21 / Fabric 1.21.4 CI compilation, embedded JAR version check, and archive integrity checks are required. No live dedicated-server false-positive or cheat-client regression testing is claimed.
+
 ## BaranAC 0.1.0-alpha.22
 
 - Strengthens the existing KillAura/AutoClicker telemetry without adding a new check module or Java class.
