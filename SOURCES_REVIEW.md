@@ -34,3 +34,8 @@ The supplied source projects are primarily Bukkit/Paper/Spigot/PacketEvents/Prot
 - GrimAC remains the main movement/simulation engine.
 - Panda Anti-Exploit remains the supplementary interaction/combat engine.
 - The existing BaranAC combat telemetry is for staff review and is not proof of cheating.
+
+
+## External catalogue screening
+
+A listing/specification-level review of 26 current Modrinth/GitHub projects is documented in [AC_AUDIT_2026-12-08.md](AC_AUDIT_2026-12-08.md). That review distinguishes Fabric server-side candidates from client-and-server mod-integrity tools and Bukkit/Paper plugins. It does not claim 200 projects were installed or source-audited. Only the pinned and hash-verified GrimAC and Panda artifacts remain nested in the 1.21.4 Fabric distribution.
