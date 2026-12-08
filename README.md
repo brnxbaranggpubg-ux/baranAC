@@ -1,7 +1,14 @@
 # BaranAC
 
 
-## Spider / Speed / NoSlow ve operatör uyarıları
+## Fly / Spider / Speed / NoSlow ve operatör uyarıları
+
+- Fly kontrolü, Fabric sunucu tiklerinde oyuncunun dikey hareketini vanilla yerçekimi tahminiyle karşılaştırır.
+- Havada uzun süre sabit kalma veya art arda fiziksel olarak tutarsız yükselme örüntüleri Fly sinyali üretir.
+- Tek zıplama, tek seferlik itiş/knockback, teleport ve normal balistik hareket tek başına ihlal sayılmaz.
+- Creative, spectator, sunucu tarafından uçuş izni verilmiş oyuncular, Elytra, su, tırmanma, araç, levitation ve slow-falling durumları kontrol dışında tutulur.
+- Fly sinyalleri diğer kontroller gibi operatörlere özel tıklanabilir inceleme bildirimi gönderir.
+- Kontrol tespit/inceleme sinyali üretir; canlı sunucu testi yapılmadan otomatik setback veya ban uygulanmaz.
 
 - Spider kontrolü, sıradan duvarla temas halindeyken tırmanılabilir blok olmadan art arda yukarı hareketi izler.
 - Tek zıplama doğrudan ihlal sayılmaz; kontrol birkaç ardışık sunucu tikinde aynı hareket örüntüsünü arar.
@@ -117,11 +124,11 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.18.jar`.
+The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.19.jar`.
 
 ## Sources not repackaged
 
-The uploaded Vulcan, Matrix deobfuscation, Spartan, BloodAC, MLSAC, LightSirius, AxyronAC and Ocean sources were reviewed. Those archives are built around Paper/Spigot/Bukkit APIs or compiled plugin binaries, and redistribution rights were not established for several of them. They were not copied into the Fabric JAR. Ocean is a freeze/screenshare administration tool, not a detection engine.
+The uploaded `VulcanSRC.zip`, `Matrix Deobf By Rextro Retal Project.zip`, `Spartan AntiCheat Src By RetalProject.zip` and `bloodsacbyrextro.zip` were reviewed. Vulcan Flight A-F, Matrix movement checks and Spartan Elytra logic are tied to Bukkit/Spigot/PacketEvents or their own internal player trackers; they cannot be copied as-is into a Fabric mod. BaranAC's FlyMotionCheck is a Fabric-native implementation of server-side gravity consistency checks, not a verbatim copy of those sources. BloodAC's archive does not provide a compatible server-side Fly movement check. Source code from third-party archives is not bundled wholesale; platform-specific APIs and redistribution terms are respected.
 
 Fragments AntiCheat is an optional client-and-server mod whitelist system, not a server-only add-on; it requires players to install the client component. Defixus/PointZero and other ARR/proprietary modules are not repackaged.
 
