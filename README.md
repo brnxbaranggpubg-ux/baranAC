@@ -1,5 +1,14 @@
 # BaranAC
 
+## Anti-cheat catalogue screening and hardening
+
+- A catalogue/specification review of 26 projects is recorded in `AC_AUDIT_2026-12-08.md`. This was not a claim of installing 200 conflicting ACs; only verified 1.21.4 Fabric server components are packaged.
+- The combat hook now records server-processed attacks, not raw pre-validation attack packets.
+- No-op movement/look packets no longer inflate target-switch or rotation evidence.
+- Spider movement is evaluated against gravity/drag consistency and common legitimate movement contexts.
+- These local checks produce staff-review evidence. Live server validation is still required before enabling stronger punishments.
+
+
 ## KillAura / AutoClicker signal fusion (existing module)
 
 - The existing `CombatRateCheck` now samples accepted server-side look/movement and attack packets.
