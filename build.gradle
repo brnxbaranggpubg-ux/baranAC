@@ -19,7 +19,6 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     // Bundle Fabric API so the release is a single installable mod JAR (Fabric Loader is still required).
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     include "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 

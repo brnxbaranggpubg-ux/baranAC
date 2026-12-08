@@ -3,7 +3,7 @@
 ## GrimAC
 
 - Project: https://github.com/GrimAnticheat/Grim
-- License: GNU GPL version 3 or later (GPL-3.0-or-later)
+- License: GNU General Public License version 3 (GPL-3.0)
 - The build embeds the official GrimAC Fabric release for the configured Minecraft server version as a nested mod. Its Modrinth-provided SHA-512 is verified before packaging.
 - The matching upstream source project, copyright notices and license are available from the GrimAC repository. BaranAC is not the author of GrimAC.
 

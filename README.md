@@ -1,6 +1,6 @@
 # BaranAC
 
-BaranAC is a server-side Fabric anti-cheat distribution. The first build targets **Minecraft Java 1.21.4** and delivers one installable mod JAR.
+BaranAC is a server-side Fabric anti-cheat distribution. The current alpha build targets **Minecraft Java 1.21.4** and delivers one installable mod JAR.
 
 ## What is included
 
@@ -40,11 +40,11 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build resolves Fabric API and the Loom mappings for 1.21.4, fetches the compatible GrimAC Fabric artifact from Modrinth, verifies SHA-512, and creates `build/libs/BaranAC-0.1.0-alpha.1.jar`.
+The build resolves Fabric API and the Loom mappings for 1.21.4, fetches the compatible GrimAC Fabric artifact from Modrinth, verifies SHA-512, and creates `build/libs/BaranAC-0.1.0-alpha.9.jar`.
 
 ## Third-party components and licenses
 
-- GrimAC: GPL-3.0-or-later, copyright its upstream contributors. Source: https://github.com/GrimAnticheat/Grim . The official upstream source and license are retained; BaranAC does not claim ownership of GrimAC.
+- GrimAC: GPL-3.0, copyright its upstream contributors. Source: https://github.com/GrimAnticheat/Grim . The official upstream source and license are retained; BaranAC does not claim ownership of GrimAC.
 - Fabric API: Apache-2.0. Source: https://github.com/FabricMC/fabric .
 - BaranAC source code: GPL-3.0-only. See [LICENSE](LICENSE).
 
