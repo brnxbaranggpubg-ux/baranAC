@@ -1,5 +1,14 @@
 # BaranAC
 
+## Anti-Xray (Minecraft 1.21.4)
+
+- Server-side chunk serialization masks concealed ores, chest/trapped-chest, barrels, shulker boxes and beds as stone before chunk data is sent to clients.
+- The filter also covers individual block updates, multi-block chunk updates and block-entity update packets.
+- A target is sent normally when an adjacent face becomes exposed to air or a non-opaque block. Breaking a neighbouring block sends the newly exposed target state (and its block-entity update) to that player.
+- Chunk-edge targets are deliberately left visible rather than synchronously loading neighbouring chunks during packet encoding.
+- `/baranac antixray on|off` toggles the feature. `config/baranac.properties` supports `antixray.enabled`, `antixray.ores`, `antixray.containers` and `antixray.beds`.
+- This is server-side data obfuscation, not a guarantee against every X-ray technique. Test with the specific server modpack and client versions before public deployment.
+
 
 ## Fly / Spider / Speed / NoSlow ve operatör uyarıları
 
@@ -108,6 +117,10 @@ combat.max-attacks-per-second=28
 alerts.cooldown-ms=5000
 punishment.auto-ban=false
 punishment.auto-ban-violations=14
+antixray.enabled=true
+antixray.ores=true
+antixray.containers=true
+antixray.beds=true
 ```
 
 Violation totals and a timestamped review log are stored under `config/baranac/`.
@@ -124,7 +137,7 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.20.jar`.
+The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.21.jar`.
 
 ## Sources not repackaged
 

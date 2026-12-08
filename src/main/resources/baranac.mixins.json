@@ -4,7 +4,12 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "ServerPlayNetworkHandlerMixin",
-    "GrimCheckFlagMixin"
+    "GrimCheckFlagMixin",
+    "ChunkDataMixin",
+    "ChunkSectionMixin",
+    "ChunkBlockEntityDataMixin",
+    "ServerPlayNetworkHandlerAccessor",
+    "ServerCommonNetworkHandlerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

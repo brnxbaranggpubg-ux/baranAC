@@ -36,7 +36,8 @@ public final class BaranCommands {
                                             + " (meta=" + grimMeta + ", runtime=" + grimRuntime + ")"
                                             + " | Speed/Simulation + NoSlow=" + (grimMeta && grimRuntime)
                                             + " | Panda=" + panda
-                                            + " | AutoBan=" + BaranConfig.isAutoBanEnabled()), false);
+                                            + " | AutoBan=" + BaranConfig.isAutoBanEnabled()
+                                            + " | AntiXray=" + (BaranConfig.isEnabled() && BaranConfig.isAntiXrayEnabled())), false);
                             return 1;
                         }))
                         .then(CommandManager.literal("reload").executes(ctx -> {
@@ -86,6 +87,9 @@ public final class BaranCommands {
                         .then(CommandManager.literal("autoban")
                                 .then(CommandManager.literal("on").executes(ctx -> setAutoBan(ctx.getSource(), true)))
                                 .then(CommandManager.literal("off").executes(ctx -> setAutoBan(ctx.getSource(), false))))
+                        .then(CommandManager.literal("antixray")
+                                .then(CommandManager.literal("on").executes(ctx -> setAntiXray(ctx.getSource(), true)))
+                                .then(CommandManager.literal("off").executes(ctx -> setAntiXray(ctx.getSource(), false))))
                         .then(CommandManager.literal("npc")
                                 .then(CommandManager.literal("spawn").executes(ctx -> {
                                     PracticeSpawner.spawnTestPlayer(ctx.getSource().getPlayerOrThrow());
@@ -95,6 +99,17 @@ public final class BaranCommands {
                                     PracticeSpawner.removeTestPlayer(ctx.getSource().getPlayerOrThrow());
                                     return 1;
                                 })))));
+    }
+
+    private static int setAntiXray(ServerCommandSource source, boolean enabled) {
+        try {
+            BaranConfig.setAntiXrayEnabled(enabled);
+            source.sendFeedback(() -> Text.literal("[BaranAC] Anti-Xray " + (enabled ? "açıldı." : "kapatıldı.")), false);
+            return 1;
+        } catch (IOException e) {
+            source.sendError(Text.literal("[BaranAC] Anti-Xray ayarı kaydedilemedi: " + e.getMessage()));
+            return 0;
+        }
     }
 
     private static int setAutoBan(ServerCommandSource source, boolean enabled) {

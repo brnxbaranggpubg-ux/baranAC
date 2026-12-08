@@ -15,6 +15,10 @@ public final class BaranConfig {
     private static volatile long alertCooldownMillis = 5_000L;
     private static volatile boolean autoBanEnabled = false;
     private static volatile int autoBanViolations = 14;
+    private static volatile boolean antiXrayEnabled = true;
+    private static volatile boolean antiXrayOresEnabled = true;
+    private static volatile boolean antiXrayContainersEnabled = true;
+    private static volatile boolean antiXrayBedsEnabled = true;
 
     private BaranConfig() {}
 
@@ -27,6 +31,10 @@ public final class BaranConfig {
             p.setProperty("alerts.cooldown-ms", "5000");
             p.setProperty("punishment.auto-ban", "false");
             p.setProperty("punishment.auto-ban-violations", "14");
+            p.setProperty("antixray.enabled", "true");
+            p.setProperty("antixray.ores", "true");
+            p.setProperty("antixray.containers", "true");
+            p.setProperty("antixray.beds", "true");
             try (OutputStream out = Files.newOutputStream(FILE)) {
                 p.store(out, "BaranAC configuration. Auto-ban defaults to off.");
             }
@@ -37,6 +45,10 @@ public final class BaranConfig {
         alertCooldownMillis = clamp(parseLong(p, "alerts.cooldown-ms", 5_000L), 1_000L, 60_000L);
         autoBanEnabled = Boolean.parseBoolean(p.getProperty("punishment.auto-ban", "false"));
         autoBanViolations = clamp(parseInt(p, "punishment.auto-ban-violations", 14), 5, 100);
+        antiXrayEnabled = Boolean.parseBoolean(p.getProperty("antixray.enabled", "true"));
+        antiXrayOresEnabled = Boolean.parseBoolean(p.getProperty("antixray.ores", "true"));
+        antiXrayContainersEnabled = Boolean.parseBoolean(p.getProperty("antixray.containers", "true"));
+        antiXrayBedsEnabled = Boolean.parseBoolean(p.getProperty("antixray.beds", "true"));
     }
 
     private static int parseInt(Properties p, String key, int fallback) {
@@ -62,6 +74,13 @@ public final class BaranConfig {
     public static void setAutoBanEnabled(boolean value) throws IOException {
         update("punishment.auto-ban", Boolean.toString(value));
     }
+    public static void setAntiXrayEnabled(boolean value) throws IOException {
+        update("antixray.enabled", Boolean.toString(value));
+    }
+    public static boolean isAntiXrayEnabled() { return antiXrayEnabled; }
+    public static boolean isAntiXrayOresEnabled() { return antiXrayOresEnabled; }
+    public static boolean isAntiXrayContainersEnabled() { return antiXrayContainersEnabled; }
+    public static boolean isAntiXrayBedsEnabled() { return antiXrayBedsEnabled; }
     public static boolean isEnabled() { return enabled; }
     public static int maxAttacksPerSecond() { return maxAttacksPerSecond; }
     public static long alertCooldownMillis() { return alertCooldownMillis; }
