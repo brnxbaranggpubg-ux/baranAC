@@ -1,0 +1,112 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    // Bundle Fabric API so the release is a single installable mod JAR (Fabric Loader is still required).
+    include "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+// Download the official Fabric build of GrimAC that declares support for this exact server version.
+// The Modrinth API provides SHA-512 hashes; the build verifies the downloaded artifact before packaging.
+def generatedResources = layout.buildDirectory.dir('generated/baranac-resources')
+sourceSets.main.resources.srcDir(generatedResources)
+
+tasks.register('downloadGrimFabric') {
+    outputs.dir(generatedResources)
+    doLast {
+        def mcVersion = project.minecraft_version.toString()
+        def loaders = java.net.URLEncoder.encode('["fabric"]', 'UTF-8')
+        def gameVersions = java.net.URLEncoder.encode("[\"${mcVersion}\"]", 'UTF-8')
+        def apiUrl = "https://api.modrinth.com/v2/project/grimac/version?loaders=${loaders}&game_versions=${gameVersions}"
+        def versions = new groovy.json.JsonSlurper().parse(new URL(apiUrl))
+        def compatible = versions.find { v ->
+            v.version_type == 'release' &&
+                v.loaders?.contains('fabric') &&
+                v.game_versions?.contains(mcVersion) &&
+                v.files && !v.files.isEmpty()
+        }
+        if (compatible == null) {
+            throw new GradleException("No stable GrimAC Fabric artifact found for Minecraft ${mcVersion}.")
+        }
+
+        def selectedFile = compatible.files.find { it.filename?.toLowerCase()?.contains('fabric') }
+        if (selectedFile == null && compatible.files.size() == 1) {
+            selectedFile = compatible.files[0]
+        }
+        if (selectedFile == null) {
+            throw new GradleException('The selected GrimAC version has multiple files but none is clearly labelled as Fabric.')
+        }
+        if (selectedFile.hashes?.sha512 == null) {
+            throw new GradleException('Modrinth did not provide a SHA-512 hash for the GrimAC artifact.')
+        }
+
+        byte[] artifactBytes = new URL(selectedFile.url.toString()).bytes
+        def digest = java.security.MessageDigest.getInstance('SHA-512').digest(artifactBytes)
+        def actualHash = digest.collect { String.format('%02x', it) }.join()
+        if (!actualHash.equalsIgnoreCase(selectedFile.hashes.sha512.toString())) {
+            throw new GradleException('GrimAC download failed SHA-512 verification; refusing to package it.')
+        }
+
+        def outputDir = generatedResources.get().dir('META-INF/jars').asFile
+        outputDir.mkdirs()
+        new File(outputDir, 'grimac-fabric.jar').bytes = artifactBytes
+
+        def metadataDir = generatedResources.get().dir('META-INF/baranac').asFile
+        metadataDir.mkdirs()
+        new File(metadataDir, 'grim-version.txt').text = """GrimAC Modrinth version: ${compatible.version_number}
+Version name: ${compatible.name}
+Minecraft: ${mcVersion}
+Loader: Fabric
+SHA-512: ${actualHash}
+Source: https://github.com/GrimAnticheat/Grim/tree/2.0
+License: GPL-3.0-or-later
+"""
+
+        logger.lifecycle("Packaged verified GrimAC Fabric ${compatible.version_number} for Minecraft ${mcVersion} (${actualHash.substring(0, 16)}…).")
+    }
+}
+
+tasks.named('processResources') {
+    dependsOn tasks.named('downloadGrimFabric')
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    withSourcesJar()
+}
+
+jar {
+    from('LICENSE') {
+        rename { "LICENSE_BaranAC" }
+    }
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+        }
+    }
+}

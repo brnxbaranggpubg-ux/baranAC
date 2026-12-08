@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "baranac",
+  "version": "${version}",
+  "name": "BaranAC",
+  "description": "Server-side Fabric anti-cheat bundle powered by GrimAC, with BaranAC administration and supplementary checks.",
+  "authors": ["BaranAC Team"],
+  "contact": {
+    "homepage": "https://github.com/brnxbaranggpubg-ux/baranAC",
+    "sources": "https://github.com/brnxbaranggpubg-ux/baranAC"
+  },
+  "license": "GPL-3.0-only",
+  "environment": "server",
+  "entrypoints": {
+    "main": ["com.baranac.BaranAC"]
+  },
+  "mixins": ["baranac.mixins.json"],
+  "jars": [
+    { "file": "META-INF/jars/grimac-fabric.jar" }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.21.4",
+    "java": ">=21"
+  }
+}
