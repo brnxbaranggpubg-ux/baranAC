@@ -166,8 +166,10 @@ public final class PlayerViolationService {
     public static String lastPlayerName() { return lastPlayerName; }
 
     private static String displayModule(String module) {
-        if (module.equals("Grim_Simulation")) return "Speed / Simulation";
+        if (module.equals("Grim_Simulation")) return "Speed / Elytra Simulation";
         if (module.equals("Grim_NoSlow")) return "NoSlow";
+        if (module.equals("Grim_Timer") || module.equals("Grim_TimerLimit")
+                || module.equals("Grim_TickTimer") || module.equals("Grim_VehicleTimer")) return "Timer";
         if (module.startsWith("Grim_")) return "Grim " + module.substring(5);
         return module;
     }
