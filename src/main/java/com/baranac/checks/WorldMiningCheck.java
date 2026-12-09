@@ -1,5 +1,6 @@
 package com.baranac.checks;
 
+import com.baranac.config.BaranConfig;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.player.PlayerEntity;
@@ -100,7 +101,9 @@ public final class WorldMiningCheck {
     }
 
     private static boolean eligible(ServerPlayerEntity player) {
-        return player.isAlive()
+        return BaranConfig.isEnabled()
+                && BaranConfig.isMiningCheckEnabled()
+                && player.isAlive()
                 && !player.isCreative()
                 && !player.isSpectator()
                 && !player.getAbilities().allowFlying
