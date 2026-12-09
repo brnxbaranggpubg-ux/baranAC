@@ -383,8 +383,21 @@ public final class UnifiedDetectionEngine {
             else if (name.contains("elytra") || name.contains("glide")) family = "glide-physics";
             else if (name.contains("speed") || name.contains("friction") || name.contains("horizontal")) family = "horizontal-friction";
             else family = "movement-simulation";
-            double weight = name.startsWith("grim_") ? 1.45D : 1.15D;
+            double weight = name.startsWith("grim_") ? 1.45D : 1.20D;
             return new Classification(Domain.MOVEMENT, family, weight);
+        }
+
+        if (name.contains("nofall") || name.contains("groundspoof")) {
+            return new Classification(Domain.MOVEMENT, "vertical-physics", 1.20D);
+        }
+        if (name.contains("noweb") || name.contains("webmove")) {
+            return new Classification(Domain.MOVEMENT, "fluid-contact", 1.15D);
+        }
+        if (name.contains("inventory") || name.contains("fastuse") || name.contains("fastheal")) {
+            return new Classification(Domain.PROTOCOL, "item-interaction-sequence", 1.10D);
+        }
+        if (name.startsWith("grim_")) {
+            return new Classification(Domain.MOVEMENT, "grim-general-simulation", 1.35D);
         }
 
         return null;
@@ -434,8 +447,9 @@ public final class UnifiedDetectionEngine {
             default -> throw new IllegalStateException("Unknown detection domain " + domain);
         }
 
+        double repeatBonus = domain == Domain.INTERACTION ? 0.20D : 0.95D;
         boolean independentAgreement = families.size() >= requiredFamilies && score >= threshold;
-        boolean sustainedSingleSource = maxRepeats >= repeatedThreshold && score >= threshold + 0.95D;
+        boolean sustainedSingleSource = maxRepeats >= repeatedThreshold && score >= threshold + repeatBonus;
         return new Evaluation(independentAgreement || sustainedSingleSource,
                 score, families.size(), sources, history);
     }
