@@ -156,6 +156,10 @@ tasks.register('verifyReleaseVersion') {
             if (metadata.version?.toString() != expectedVersion) {
                 throw new GradleException("JAR metadata version ${metadata.version} does not match project version ${expectedVersion}.")
             }
+            if ((metadata.jars ?: []).size() != 1
+                    || metadata.jars[0]?.file?.toString() != 'META-INF/jars/grimac-fabric.jar') {
+                throw new GradleException('The outer BaranAC JAR must contain exactly one nested provider: GrimAC.')
+            }
             if (metadata.environment != 'server') {
                 throw new GradleException("Expected a server-only mod, found environment=${metadata.environment}.")
             }
@@ -183,7 +187,7 @@ tasks.register('verifyReleaseVersion') {
              'META-INF/baranac/conditional-mixin-version.txt',
              'META-INF/baranac/cloud-version.txt'].each { path ->
                 if (jarFile.getEntry(path) == null) {
-                    throw new GradleException("Release JAR is missing dependency provenance metadata: \${path}")
+                    throw new GradleException("Release JAR is missing dependency provenance metadata: ${path}")
                 }
             }
 
