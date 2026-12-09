@@ -121,7 +121,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v0.1.0-alpha.${GITHUB_RUN_NUMBER}"
-          gh release create "${TAG}"
+          gh release create "${TAG}" \
             build/libs/BaranAC-*.jar \
             build/distributions/GrimAC-2.3.75-2771209-source.zip \
             build/distributions/PacketEvents-2.14.1-addb80e-source.zip \
