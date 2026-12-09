@@ -18,7 +18,11 @@ import net.minecraft.world.World;
 import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.WorldChunk;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public final class AntiXray {
+    // Used only for single-block resync packets; chunk palettes use an existing local state.
     public static final BlockState MASK_STATE = Blocks.STONE.getDefaultState();
 
     private AntiXray() {}
@@ -69,11 +73,29 @@ public final class AntiXray {
         if (!BaranConfig.isEnabled() || !BaranConfig.isAntiXrayEnabled()
                 || !original.hasAny(AntiXray::isEnabledTarget)) return original;
 
-        PalettedContainer<BlockState> masked = original.copy();
         int startX = chunk.getPos().getStartX();
         int startZ = chunk.getPos().getStartZ();
         ChunkPos chunkPos = chunk.getPos();
         World world = chunk.getWorld();
+
+        /*
+         * ChunkData allocates its sections buffer from the ORIGINAL section
+         * packet sizes before ChunkSection.toPacket invokes our redirect.
+         * Replacing a rare state with a new STONE entry can cross a local
+         * palette bit-width boundary (for example 4 -> 5 bits per block),
+         * making the sanitized palette larger than the buffer reserved by
+         * vanilla. That is the cause of the alpha.27 writerIndex/maxCapacity
+         * crash when a chunk section is serialized.
+         *
+         * Pick an opaque, non-target state already present in this section.
+         * Setting blocks to an existing palette value preserves the palette
+         * width and therefore the serialized byte size.
+         */
+        BlockState maskState = chooseExistingMaskState(original);
+        if (maskState == null) return original;
+
+        int originalPacketSize = original.getPacketSize();
+        PalettedContainer<BlockState> masked = original.copy();
 
         for (int y = 0; y < 16; y++) {
             for (int z = 0; z < 16; z++) {
@@ -81,11 +103,48 @@ public final class AntiXray {
                     BlockState state = original.get(x, y, z);
                     if (!isEnabledTarget(state)) continue;
                     BlockPos pos = new BlockPos(startX + x, sectionY + y, startZ + z);
-                    if (shouldObfuscate(world, pos, state, chunkPos)) masked.set(x, y, z, MASK_STATE);
+                    if (shouldObfuscate(world, pos, state, chunkPos)) {
+                        masked.set(x, y, z, maskState);
+                    }
                 }
             }
         }
+
+        // Defensive invariant: never return a replacement palette that would
+        // exceed the exact space vanilla reserved for the original palette.
+        if (masked.getPacketSize() > originalPacketSize) {
+            return original;
+        }
         return masked;
+    }
+
+    /**
+     * Selects a mask value already represented in the source palette. The
+     * most common opaque non-target state creates the least visible change.
+     * Returning null is fail-safe: the section is left untouched rather than
+     * expanding its palette or risking another chunk serialization failure.
+     */
+    private static BlockState chooseExistingMaskState(PalettedContainer<BlockState> original) {
+        Map<BlockState, Integer> counts = new HashMap<>();
+        for (int y = 0; y < 16; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    BlockState state = original.get(x, y, z);
+                    if (isEnabledTarget(state) || !state.isOpaqueFullCube()) continue;
+                    counts.merge(state, 1, Integer::sum);
+                }
+            }
+        }
+
+        BlockState selected = null;
+        int highestCount = 0;
+        for (Map.Entry<BlockState, Integer> entry : counts.entrySet()) {
+            if (entry.getValue() > highestCount) {
+                selected = entry.getKey();
+                highestCount = entry.getValue();
+            }
+        }
+        return selected;
     }
 
     private static void afterBlockBreak(

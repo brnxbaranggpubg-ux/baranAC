@@ -148,3 +148,14 @@ Alpha.27 expands the single unified signal pipeline without adding a second puni
 | Protocol / inventory manipulation | Unified domain can accept provider signals; no complete native packet/inventory suite is claimed in alpha.27 | Partial |
 
 GrimAC stable checks are retained with their upstream defaults. Experimental checks remain off; they are not silently enabled because their false-positive profile is different. Auto-ban remains off by default. All native signals still pass through `UnifiedDetectionEngine` and the single `PlayerViolationService` output path.
+
+
+## Alpha.28 — Anti-Xray chunk packet overflow fix
+
+Alpha.27 could overflow the pre-sized chunk-section output buffer while masking a section. Vanilla calculates chunk section packet capacity from the original palette sizes; replacing a target state with a state not already present can enlarge a local palette and increase its bits-per-entry.
+
+Alpha.28 fixes this by choosing the most common opaque, non-target block state already present in the same section as the mask value. This does not add a palette entry. Before returning the masked container, BaranAC also compares its serialized packet size with the original and falls back to the untouched original when the replacement would be larger.
+
+The change is fail-safe against writerIndex/maxCapacity overflow in the Anti-Xray block-state serialization path. In an unusual section with no opaque non-target state available, masking is skipped for that section rather than expanding the palette.
+
+This is a targeted fix for the reported Minecraft 1.21.4 alpha.27 crash. It has CI compilation and packaged-JAR verification, but still needs live chunk-streaming regression tests on the affected server.

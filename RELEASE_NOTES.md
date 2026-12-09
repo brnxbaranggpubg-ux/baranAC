@@ -62,3 +62,12 @@ Validation: GitHub Actions compilation and embedded JAR version verification. Li
 - Added disconnect cleanup for the new player telemetry.
 - Kept auto-ban disabled by default and left upstream experimental GrimAC checks disabled.
 - Runtime coverage remains review-first; see `UNIFIED_ENGINE_DESIGN.md` for current limitations and live-test requirements.
+
+
+## BaranAC 0.1.0-alpha.28
+
+- Fix alpha.27 Anti-Xray chunk serialization overflow in Minecraft 1.21.4.
+- Stop introducing a new mask block state into a section-local palette; choose the most common opaque non-target state already present in that section.
+- Add a packet-size invariant: sanitized block-state palette output may not exceed the original palette's serialized packet size.
+- Fail safe by returning the original palette when no safe existing mask state is available or the output size would grow.
+- Keep the existing chunk-section Mixin restricted to block states, not biome palettes.
