@@ -63,12 +63,13 @@ The status command reports the bundled GrimAC runtime and unified engine domains
 
 ## Anti-Xray (Minecraft 1.21.4)
 
-- The chunk-section serializer redirects only `PalettedContainer<BlockState>.writePacket`; it does not intercept the biome `ReadableContainer<RegistryEntry<Biome>>` serializer.
+- The chunk-section serializer wraps only `PalettedContainer<BlockState>.writePacket`; it does not intercept the biome `ReadableContainer<RegistryEntry<Biome>>` serializer.
+- The Mixin uses MixinExtras `@WrapOperation` so it participates in the invocation chain instead of replacing the call site with a standalone `@Redirect`.
 - Concealed ores, containers, shulker boxes and beds are obfuscated in chunk data and relevant block/block-entity updates.
 - Targets are sent normally when exposed to air or a non-opaque block. At chunk edges, neighbouring blocks are inspected only when that neighbouring chunk is already loaded; BaranAC never loads a chunk during packet encoding, and fails open at an unloaded edge.
 - Hidden ore break attempts are checked with server-side outline raycasts before a block can break; canceled actions are resynced using the mask state rather than the real hidden ore.
 - Unique occluded-ore attempts and a conservative ore-yield window can contribute evidence to Unified_World; neither directly kicks nor bans.
-- The chunk serializer rewinds and retries with the original palette if a sanitized palette write throws, and records a fallback counter.
+- The chunk serializer rewinds and retries with the original palette if sanitization or masked serialization throws, and records a fallback counter.
 - This is layered server-side prevention and review evidence, not a guarantee against every X-ray technique. Test with the specific server modpack and client versions.
 
 ## Offline-mode / cracked-client compatibility
@@ -77,8 +78,8 @@ BaranAC can run on a Fabric server configured for authenticated or offline-mode 
 
 ## Included components and source review
 
-- **GrimAC Fabric 2.3.75-2771209**: pinned and SHA-512 verified internal movement/simulation and packet signal provider.
-- **Fabric API 0.119.4+1.21.4**: nested.
+- **GrimAC Fabric 2.3.75-2771209**: pinned and SHA-512 verified internal movement/simulation and packet signal provider. Exact upstream source commit: [27712090a6fee4bb9a7411b46b4c28e3dff62854](https://github.com/GrimAnticheat/Grim/tree/27712090a6fee4bb9a7411b46b4c28e3dff62854). The release includes the matching upstream source archive and a separate GrimAC GPL license notice.
+- **Fabric API 0.119.4+1.21.4**: compile-time API; **not bundled**. Install Fabric API as a separate server mod. BaranAC declares it as an external runtime dependency (minimum version `>=0.119.4`).
 - **BaranAC-native sensors**: unified movement predictor, combat telemetry, entity-hitbox range, block reach, scaffold and Anti-Xray.
 
 Uploaded Matrix, Vulcan, Spartan, Axyron, BloodAC, LightSirius and Ocean archives were reviewed for their calculation approaches, platform APIs and scope. Their Bukkit/Paper/Spigot/PacketEvents/ProtocolLib code, deobfuscated classes and third-party assets are not copied wholesale into this Fabric mod. Their useful defensive concepts informed independently written Fabric-side signal providers. See `SOURCES_REVIEW.md` and `AC_AUDIT_2026-12-08.md`.
@@ -108,24 +109,25 @@ Violation totals and review logs are stored under `config/baranac/`. The auto-ba
 
 ## Build and validation
 
-Requires JDK 21 and Gradle 8.12.1:
+Requires JDK 21, Gradle 8.12.1 and Fabric API 0.119.4+1.21.4 on the development classpath:
 
 ```bash
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies GrimAC 2.3.75-2771209, verifies the embedded mod version, and creates `build/libs/BaranAC-0.1.0-alpha.30.jar`.
+The build pins and verifies GrimAC 2.3.75-2771209, verifies the embedded mod version, checks that Fabric API is external rather than nested, validates the generated 1.21.4 Mixin refmap and verifies third-party notices. The build output is `build/libs/BaranAC-0.1.0-alpha.32.jar`. The GitHub release additionally publishes the exact GrimAC upstream source archive corresponding to its pinned binary.
 
-**CI compilation and JAR integrity checks do not replace live server testing.** Required tests include vanilla sprint/jump, speed effects, ice/slime/honey, knockback, piston/explosion movement, water/climbing/Elytra, high ping, legitimate PvP, reach/placement behavior, chunk streaming and MSPT under load. New native signals are review-first; automatic punishments should remain disabled until these tests are complete.
+**CI compilation, unit tests and JAR integrity checks do not replace live server testing.** Required tests include vanilla sprint/jump, speed effects, ice/slime/honey, knockback, piston/explosion movement, water/climbing/Elytra, high ping, legitimate PvP, reach/placement behavior, chunk streaming and MSPT under load. New native signals are review-first; automatic punishments should remain disabled until these tests are complete.
 
 ## Version support and license
 
 This artifact targets **Minecraft Java 1.21.4**, Fabric Loader and Java 21+. ViaVersion/ViaFabric protocol translation does not convert the server mod's compiled Minecraft API to every other server version.
 
 - BaranAC integration: GPL-3.0-only.
-- GrimAC: GPL-3.0; https://github.com/GrimAnticheat/Grim
-- Fabric API: Apache-2.0; https://github.com/FabricMC/fabric
+- GrimAC: GPL-3.0-or-later (upstream release metadata); see `META-INF/licenses/LICENSE_GrimAC`, `META-INF/baranac/grim-version.txt` and the matching source archive in the GitHub release.
+- Fabric API: Apache-2.0; installed separately, not distributed inside BaranAC. See https://github.com/FabricMC/fabric.
 
+For the full third-party inventory, provenance and source references, read [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Alpha.27 — expanded native coverage
 
@@ -153,7 +155,6 @@ Alpha.27 expands the single unified signal pipeline without adding a second puni
 
 GrimAC stable checks are retained with their upstream defaults. Experimental checks remain off; they are not silently enabled because their false-positive profile is different. Auto-ban remains off by default. All native signals still pass through `UnifiedDetectionEngine` and the single `PlayerViolationService` output path.
 
-
 ## Alpha.28 — Anti-Xray chunk packet overflow fix
 
 Alpha.27 could overflow the pre-sized chunk-section output buffer while masking a section. Vanilla calculates chunk section packet capacity from the original palette sizes; replacing a target state with a state not already present can enlarge a local palette and increase its bits-per-entry.
@@ -163,7 +164,6 @@ Alpha.28 chose the most common opaque, non-target block state already present in
 If no opaque non-target state is available, or if the exact-size invariant is not met, masking is skipped for that section rather than risking malformed chunk data.
 
 This is a targeted fix for the reported Minecraft 1.21.4 alpha.27 crash. It has CI compilation and packaged-JAR verification, but still needs live chunk-streaming regression tests on the affected server.
-
 
 ## Alpha.29 — chunk decode packet-length safeguard
 
@@ -188,3 +188,13 @@ This is a targeted fix for the reported Minecraft 1.21.4 alpha.27 crash. It has 
 - Wrap `ChunkData.writeSections` in a `try/finally` context so the per-thread chunk reference is always removed, even when a section serializer throws.
 - Log the full first fallback stack trace (rate-limited) and count fallbacks for `/baranac status`.
 - This is a fail-open packet safety correction. If sanitization itself fails, that palette is sent unchanged; it does not silently continue with partially written bytes.
+
+## Alpha.32 — dependency, licensing and Mixin audit
+
+- Remove the aggregate Fabric API JAR from BaranAC's nested contents to avoid shipping 47 child API modules, including client-environment modules, and to avoid a second copy when the server already installs Fabric API.
+- Keep Fabric API on the compile/remap classpath and declare it as an external runtime dependency. Server installation now requires Fabric API 0.119.4+1.21.4 or a compatible newer 1.21.4 build.
+- Record the exact upstream GrimAC source commit, include a separate GPL license notice, and publish the matching upstream source archive with the release.
+- Replace the Anti-Xray chunk-palette `@Redirect` with MixinExtras `@WrapOperation`, preserving the wrapped invocation chain for compatible third-party wrappers.
+- Extend release verification to check server-only metadata, external Fabric API dependency, no embedded Fabric API aggregate, GrimAC presence, third-party notices and generated Minecraft 1.21.4 refmap mappings.
+
+Validation: Java 21 / Fabric 1.21.4 CI compilation, unit tests, nested GrimAC SHA-512 verification, JAR metadata and archive integrity. Live dedicated-server loading with Fabric API installed, mixed-mod Mixin compatibility and chunk-streaming tests remain required.

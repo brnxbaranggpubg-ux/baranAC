@@ -17,8 +17,9 @@ dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    // Compile against Fabric API, but require it as a normal server mod at runtime.
+    // Do not Jar-in-Jar the aggregate API: servers commonly already install it.
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-    include "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
@@ -34,6 +35,7 @@ tasks.register('downloadGrimFabric') {
         // Pinned upstream fix for vanilla Elytra + firework movement prediction.
         // This alpha build is required because stable GrimAC 2.3.74 lacks the fix.
         def versionId = 'ChA1smDc' // GrimAC Fabric 2.3.75-2771209
+        def sourceCommit = '27712090a6fee4bb9a7411b46b4c28e3dff62854'
         def compatible = new groovy.json.JsonSlurper().parse(
             new URL("https://api.modrinth.com/v2/version/${versionId}")
         )
@@ -61,8 +63,9 @@ Channel: ${compatible.version_type}
 Minecraft: ${mcVersion}
 Loader: Fabric
 SHA-512: ${hash}
-Source: https://github.com/GrimAnticheat/Grim/tree/2.0
-License: GPL-3.0
+Source commit: ${sourceCommit}
+Source: https://github.com/GrimAnticheat/Grim/tree/${sourceCommit}
+License: GPL-3.0-or-later (upstream release metadata)
 """
         logger.lifecycle("Packaged verified GrimAC ${compatible.version_number} (${hash.substring(0, 16)}…).")
     }
@@ -80,7 +83,6 @@ tasks.named('processResources') {
         expand 'version': project.version
     }
 }
-
 
 tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach {
     archiveVersion.set(project.version.toString())
@@ -102,10 +104,58 @@ tasks.register('verifyReleaseVersion') {
             if (metadata.version?.toString() != expectedVersion) {
                 throw new GradleException("JAR metadata version ${metadata.version} does not match project version ${expectedVersion}.")
             }
+            if (metadata.environment != 'server') {
+                throw new GradleException("Expected a server-only mod, found environment=${metadata.environment}.")
+            }
+            if (!metadata.depends?.get('fabric-api')?.toString()?.startsWith('>=0.119.4')) {
+                throw new GradleException('fabric.mod.json must declare Fabric API >=0.119.4 as an external runtime dependency.')
+            }
+            if (metadata.jars?.any { it.file?.toString()?.startsWith('META-INF/jars/fabric-api-') }) {
+                throw new GradleException('Fabric API must not be nested in the BaranAC release JAR.')
+            }
+            if (jarFile.getEntry('META-INF/jars/fabric-api-0.119.4+1.21.4.jar') != null) {
+                throw new GradleException('Unexpected embedded Fabric API aggregate JAR found in release.')
+            }
+            if (jarFile.getEntry('META-INF/jars/grimac-fabric.jar') == null) {
+                throw new GradleException('Release JAR is missing the verified GrimAC provider.')
+            }
+            if (jarFile.getEntry('META-INF/licenses/LICENSE_GrimAC') == null) {
+                throw new GradleException('Release JAR is missing the separate GrimAC GPL license notice.')
+            }
+            def mixinsEntry = jarFile.getEntry('baranac.mixins.json')
+            def refmapEntry = jarFile.getEntry('BaranAC-refmap.json')
+            if (mixinsEntry == null || refmapEntry == null) {
+                throw new GradleException('Release JAR is missing its Mixin configuration or generated refmap.')
+            }
+            def mixins = new groovy.json.JsonSlurper().parse(jarFile.getInputStream(mixinsEntry))
+            if (mixins.refmap?.toString() != 'BaranAC-refmap.json') {
+                throw new GradleException('Mixin configuration does not point at the generated BaranAC refmap.')
+            }
+            if ((mixins.mixins ?: []).any { it.toString().toLowerCase().contains('client') }) {
+                throw new GradleException('Client-named mixin was found in the common server mixin list.')
+            }
+            def refmap = new groovy.json.JsonSlurper().parse(jarFile.getInputStream(refmapEntry))
+            def mappings = refmap.data?.get('named:intermediary')
+            def chunkSectionMappings = mappings?.get('com/baranac/mixin/ChunkSectionMixin')
+            if (chunkSectionMappings == null
+                    || !chunkSectionMappings.containsKey('toPacket')
+                    || !chunkSectionMappings.keySet().any { it.toString().contains('PalettedContainer;writePacket') }) {
+                throw new GradleException('Generated refmap is missing Minecraft 1.21.4 ChunkSection palette mappings.')
+            }
+            def noticeEntry = jarFile.getEntry('META-INF/THIRD_PARTY_NOTICES.md')
+            if (noticeEntry == null) {
+                throw new GradleException('Release JAR is missing third-party notices.')
+            }
         } finally {
             jarFile.close()
         }
-        logger.lifecycle("Verified release archive ${archive.name} and fabric.mod.json version ${expectedVersion}.")
+        def overwriteFiles = fileTree('src/main/java').matching { include '**/*.java' }.files.findAll {
+            it.getText('UTF-8').contains('@Overwrite')
+        }
+        if (!overwriteFiles.isEmpty()) {
+            throw new GradleException("Unexpected @Overwrite found in BaranAC source: ${overwriteFiles*.path}")
+        }
+        logger.lifecycle("Verified server metadata, external Fabric API dependency, GrimAC, licenses, and 1.21.4 Mixin refmap in ${archive.name}.")
     }
 }
 
@@ -124,6 +174,11 @@ java {
 
 jar {
     from('LICENSE') { rename { "LICENSE_BaranAC" } }
+    from('LICENSE') { into 'META-INF/licenses'; rename { "LICENSE_GrimAC" } }
+    from('THIRD_PARTY_NOTICES.md') {
+        into 'META-INF'
+        rename { 'THIRD_PARTY_NOTICES.md' }
+    }
 }
 
 publishing {

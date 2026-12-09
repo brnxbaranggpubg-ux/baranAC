@@ -1,3 +1,15 @@
+## BaranAC 0.1.0-alpha.32
+
+- Remove the aggregate Fabric API JAR from Jar-in-Jar packaging; keep it on the compile/remap classpath and declare Fabric API as an external server dependency (`>=0.119.4`).
+- Add CI archive checks for the external Fabric API dependency, absence of an embedded Fabric API aggregate, server-only mod metadata, GrimAC license notices and generated 1.21.4 Mixin refmap targets.
+- Replace the Anti-Xray chunk-palette `@Redirect` with MixinExtras `@WrapOperation` so the wrapped vanilla call can compose with compatible third-party wrappers.
+- Pin GrimAC provenance to upstream source commit `27712090a6fee4bb9a7411b46b4c28e3dff62854`, include a separate GPL license notice and publish the matching upstream source archive.
+- Retain the single verified GrimAC movement/packet signal provider and the BaranAC-native unified evidence pipeline.
+
+Installation change: install Fabric API 0.119.4+1.21.4 or a compatible newer 1.21.4 build separately on the server. BaranAC no longer bundles Fabric API.
+
+Validation: Java 21 / Minecraft 1.21.4 build, JUnit tests, GrimAC SHA-512 verification, release metadata validation and JAR archive checks. Live dedicated-server loading, Mixin interactions with the target modpack, and chunk-streaming regression tests remain required.
+
 ## BaranAC 0.1.0-alpha.26
 
 - Replace separate final check outputs with one `UnifiedDetectionEngine` evidence bus covering Movement, Combat, Interaction, Protocol and World domains.
