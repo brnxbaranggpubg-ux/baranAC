@@ -177,7 +177,7 @@ public final class UnifiedDetectionEngine {
     }
 
     public static String status() {
-        return "active; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
+        return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
     }
 
     private static void onWorldTick(ServerWorld world) {
@@ -231,7 +231,7 @@ public final class UnifiedDetectionEngine {
             // Phase/collision penetration: only repeated overlap with a solid
             // collision volume is evidence. A single tick is ignored to allow
             // for server corrections and block-shape transitions.
-            boolean penetrating = !world.isSpaceEmpty(player, player.getBoundingBox());
+            boolean penetrating = !world.isBlockSpaceEmpty(player, player.getBoundingBox());
             state.phaseSamples = penetrating
                     ? Math.min(32, state.phaseSamples + 1)
                     : Math.max(0, state.phaseSamples - 1);
