@@ -1,6 +1,7 @@
 package com.baranac.mixin;
 
 import com.baranac.checks.CombatRateCheck;
+import com.baranac.checks.UnifiedDetectionEngine;
 import net.minecraft.entity.Entity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,6 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ServerPlayerEntityCombatMixin {
     @Inject(method = "attack", at = @At("TAIL"))
     private void baranac$recordProcessedAttack(Entity target, CallbackInfo ci) {
-        CombatRateCheck.recordAttack((ServerPlayerEntity) (Object) this, target);
+        ServerPlayerEntity player = (ServerPlayerEntity) (Object) this;
+        CombatRateCheck.recordAttack(player, target);
+        UnifiedDetectionEngine.recordAttack(player, target);
     }
 }
