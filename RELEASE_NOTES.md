@@ -94,3 +94,13 @@ Validation: GitHub Actions compilation and embedded JAR version verification. Li
 - Keep X-ray evidence review-first; no direct X-ray ban or new automatic punishment path is introduced.
 
 Validation scope: GitHub Actions Java 21 / Fabric 1.21.4 compilation, JUnit policy tests, nested GrimAC verification, JAR metadata and ZIP integrity. Live client/server chunk-streaming and false-positive testing remains required.
+
+## BaranAC 0.1.0-alpha.31
+
+- Extend the Anti-Xray packet fallback boundary to include exceptions thrown while creating the sanitized palette, not only exceptions thrown while writing it.
+- Rewind the section writer index and retry the original vanilla block-state palette after a sanitization or masked-write RuntimeException.
+- Replace HEAD/TAIL ThreadLocal context injections with a MixinExtras `@WrapMethod` and `try/finally` around `ChunkData.writeSections`; the section context is now always cleared on exceptional exits.
+- Emit a rate-limited full stack trace for the first fallback and retain the runtime fallback counter in `/baranac status`.
+- Keep Minecraft 1.21.4 / Fabric / Java 21 compatibility and retain the existing exact-packet-size invariant.
+
+Validation: Java 21 compilation, JUnit tests, MixinExtras API compatibility, nested GrimAC hash verification, release JAR metadata and ZIP integrity. Live client/server chunk-streaming remains required.
