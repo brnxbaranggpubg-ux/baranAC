@@ -50,7 +50,7 @@ jobs:
       - name: Build and verify nested dependencies
         run: gradle --no-daemon clean build
 
-      - name: Download exact GrimAC corresponding source
+      - name: Download pinned GrimAC source
         env:
           GH_TOKEN: ${{ github.token }}
           GRIM_SOURCE_COMMIT: 27712090a6fee4bb9a7411b46b4c28e3dff62854
@@ -65,6 +65,34 @@ jobs:
           unzip -tq build/distributions/GrimAC-2.3.75-2771209-source.zip
           echo "Pinned GrimAC source commit: ${GRIM_SOURCE_COMMIT}"
 
+      - name: Download pinned PacketEvents source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKETEVENTS_SOURCE_COMMIT: addb80e313880cf58fb0c1a32bb8062996166796
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 3 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/GrimAnticheat/packetevents/zipball/${PACKETEVENTS_SOURCE_COMMIT}" \
+            --output build/distributions/PacketEvents-2.14.1-addb80e-source.zip
+          unzip -tq build/distributions/PacketEvents-2.14.1-addb80e-source.zip
+          echo "Pinned PacketEvents source commit: ${PACKETEVENTS_SOURCE_COMMIT}"
+
+      - name: Download pinned Conditional Mixin source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONDITIONAL_MIXIN_SOURCE_COMMIT: 654fe54ef3bb47d7cc2a0d2769cbe255d3119f63
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 3 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/Fallen-Breath/conditional-mixin/zipball/${CONDITIONAL_MIXIN_SOURCE_COMMIT}" \
+            --output build/distributions/Conditional-Mixin-0.6.4-source.zip
+          unzip -tq build/distributions/Conditional-Mixin-0.6.4-source.zip
+          echo "Pinned Conditional Mixin source commit: ${CONDITIONAL_MIXIN_SOURCE_COMMIT}"
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
@@ -72,6 +100,8 @@ jobs:
           path: |
             build/libs/BaranAC-*.jar
             build/distributions/GrimAC-2.3.75-2771209-source.zip
+            build/distributions/PacketEvents-2.14.1-addb80e-source.zip
+            build/distributions/Conditional-Mixin-0.6.4-source.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -91,7 +121,8 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v0.1.0-alpha.${GITHUB_RUN_NUMBER}"
-          gh release create "${TAG}" build/libs/BaranAC-*.jar build/distributions/GrimAC-2.3.75-2771209-source.zip \
+          gh release create "${TAG}" build/libs/BaranAC-*.jar build/distributions/GrimAC-2.3.75-2771209-source.zip \\
+            build/distributions/PacketEvents-2.14.1-addb80e-source.zip build/distributions/Conditional-Mixin-0.6.4-source.zip \\
             --repo "${GH_REPO}" \
             --target main \
             --title "BaranAC ${TAG}" \
