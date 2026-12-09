@@ -275,8 +275,12 @@ tasks.register('verifyReleaseVersion') {
             }
             byte[] peVersionModuleBytes = readNestedZipEntry(peIntermediaryBytes, peVersionModulePath)
             def peVersionModuleMeta = parseNestedJson(peVersionModuleBytes, 'fabric.mod.json')
-            if (peVersionModuleMeta.mixins) {
-                throw new GradleException('PacketEvents 1.21.4 compatibility module unexpectedly adds an unreviewed Mixin list.')
+            if (peVersionModuleMeta.id != 'packetevents-mc1211'
+                    || peVersionModuleMeta.version?.toString() != '2.14.1+addb80e-SNAPSHOT'
+                    || !peVersionModuleMeta.depends?.minecraft?.toString()?.contains('>=1.20.5')
+                    || !peVersionModuleMeta.depends?.minecraft?.toString()?.contains('<26')
+                    || peVersionModuleMeta.mixins) {
+                throw new GradleException('PacketEvents 1.21.4 compatibility module metadata or Mixin surface changed.')
             }
             def mixinsEntry = jarFile.getEntry('baranac.mixins.json')
             def refmapEntry = jarFile.getEntry('BaranAC-refmap.json')
