@@ -26,6 +26,35 @@ dependencies {
 }
 
 def generatedResources = layout.buildDirectory.dir('generated/baranac-resources')
+
+// Read a file nested inside an embedded Jar-in-Jar archive without extracting it.
+def readNestedZipEntry = { byte[] archiveBytes, String entryName ->
+    def stream = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archiveBytes))
+    try {
+        java.util.zip.ZipEntry entry
+        while ((entry = stream.nextEntry) != null) {
+            if (entry.name == entryName) {
+                def output = new java.io.ByteArrayOutputStream()
+                byte[] buffer = new byte[8192]
+                int count
+                while ((count = stream.read(buffer)) != -1) {
+                    output.write(buffer, 0, count)
+                }
+                return output.toByteArray()
+            }
+        }
+    } finally {
+        stream.close()
+    }
+    throw new GradleException("Nested archive is missing entry: ${entryName}")
+}
+
+def parseNestedJson = { byte[] archiveBytes, String entryName ->
+    new groovy.json.JsonSlurper().parse(
+        new java.io.ByteArrayInputStream(readNestedZipEntry(archiveBytes, entryName))
+    )
+}
+
 sourceSets.main.resources.srcDir(generatedResources)
 
 tasks.register('downloadGrimFabric') {
@@ -49,6 +78,12 @@ tasks.register('downloadGrimFabric') {
         }
         byte[] bytes = new URL(selectedFile.url.toString()).bytes
         def hash = java.security.MessageDigest.getInstance('SHA-512').digest(bytes).collect { String.format('%02x', it) }.join()
+        def grimFabricMetadata = parseNestedJson(bytes, 'fabric.mod.json')
+        if (grimFabricMetadata.id != 'grimac'
+                || grimFabricMetadata.version?.toString() != compatible.version_number?.toString()
+                || grimFabricMetadata.license?.toString() != 'GPL-3.0') {
+            throw new GradleException('Downloaded GrimAC JAR metadata does not match the pinned release or GPL-3.0 license.')
+        }
         if (!hash.equalsIgnoreCase(selectedFile.hashes.sha512.toString())) {
             throw new GradleException('GrimAC SHA-512 verification failed.')
         }
@@ -65,7 +100,24 @@ Loader: Fabric
 SHA-512: ${hash}
 Source commit: ${sourceCommit}
 Source: https://github.com/GrimAnticheat/Grim/tree/${sourceCommit}
-License: GPL-3.0-or-later (upstream release metadata)
+License: ${grimFabricMetadata.license} (embedded Fabric metadata)
+"""
+        new File(meta, 'packetevents-version.txt').text = """PacketEvents Fabric: 2.14.1+addb80e-SNAPSHOT
+License: GPL-3.0
+Source commit: addb80e313880cf58fb0c1a32bb8062996166796
+Source: https://github.com/GrimAnticheat/packetevents/tree/addb80e313880cf58fb0c1a32bb8062996166796
+"""
+        new File(meta, 'conditional-mixin-version.txt').text = """Conditional Mixin Fabric: 0.6.4
+License: LGPL-3.0-only
+Source commit: 654fe54ef3bb47d7cc2a0d2769cbe255d3119f63
+Source: https://github.com/Fallen-Breath/conditional-mixin/tree/654fe54ef3bb47d7cc2a0d2769cbe255d3119f63
+"""
+        new File(meta, 'cloud-version.txt').text = """Cloud Fabric: 2.0.0-beta.15
+License: MIT
+Minecraft dependency: >=1.21.11
+Fabric Loader dependency: >=0.18.2
+On Minecraft 1.21.4 this optional Cloud Fabric module is skipped; GrimAC disables only its command integration when Cloud is unavailable.
+Source: https://github.com/Incendo/cloud
 """
         logger.lifecycle("Packaged verified GrimAC ${compatible.version_number} (${hash.substring(0, 16)}…).")
     }
@@ -104,6 +156,10 @@ tasks.register('verifyReleaseVersion') {
             if (metadata.version?.toString() != expectedVersion) {
                 throw new GradleException("JAR metadata version ${metadata.version} does not match project version ${expectedVersion}.")
             }
+            if ((metadata.jars ?: []).size() != 1
+                    || metadata.jars[0]?.file?.toString() != 'META-INF/jars/grimac-fabric.jar') {
+                throw new GradleException('The outer BaranAC JAR must contain exactly one nested provider: GrimAC.')
+            }
             if (metadata.environment != 'server') {
                 throw new GradleException("Expected a server-only mod, found environment=${metadata.environment}.")
             }
@@ -121,6 +177,114 @@ tasks.register('verifyReleaseVersion') {
             }
             if (jarFile.getEntry('META-INF/licenses/LICENSE_GrimAC') == null) {
                 throw new GradleException('Release JAR is missing the separate GrimAC GPL license notice.')
+            }
+            if (jarFile.getEntry('META-INF/licenses/LICENSE_PacketEvents') == null
+                    || jarFile.getEntry('META-INF/licenses/LICENSE_ConditionalMixin') == null
+                    || jarFile.getEntry('META-INF/licenses/LICENSE_Cloud') == null) {
+                throw new GradleException('Release JAR is missing one or more bundled provider/library license notices.')
+            }
+            ['META-INF/baranac/packetevents-version.txt',
+             'META-INF/baranac/conditional-mixin-version.txt',
+             'META-INF/baranac/cloud-version.txt'].each { path ->
+                if (jarFile.getEntry(path) == null) {
+                    throw new GradleException("Release JAR is missing dependency provenance metadata: ${path}")
+                }
+            }
+
+            // Inspect the actual nested binaries, not only the repository notes.
+            byte[] grimBytes = jarFile.getInputStream(jarFile.getEntry('META-INF/jars/grimac-fabric.jar')).bytes
+            def grimMeta = parseNestedJson(grimBytes, 'fabric.mod.json')
+            if (grimMeta.id != 'grimac' || grimMeta.version?.toString() != '2.3.75-2771209' || grimMeta.license?.toString() != 'GPL-3.0') {
+                throw new GradleException('Unexpected GrimAC nested provider identity/version.')
+            }
+            def packetEventsPath = grimMeta.jars?.find {
+                it.file?.toString()?.contains('packetevents-fabric-2.14.1+addb80e-SNAPSHOT.jar')
+            }?.file?.toString()
+            if (packetEventsPath == null) {
+                throw new GradleException('Pinned PacketEvents Fabric provider is missing from GrimAC.')
+            }
+            byte[] packetEventsBytes = readNestedZipEntry(grimBytes, packetEventsPath)
+            def packetEventsMeta = parseNestedJson(packetEventsBytes, 'fabric.mod.json')
+            if (packetEventsMeta.id != 'packetevents'
+                    || packetEventsMeta.version?.toString() != '2.14.1+addb80e-SNAPSHOT'
+                    || packetEventsMeta.license?.toString() != 'GPL-3.0') {
+                throw new GradleException('Embedded PacketEvents metadata differs from the pinned GPL-3.0 source.')
+            }
+            def conditionalMixinPath = packetEventsMeta.jars?.find {
+                it.file?.toString()?.contains('conditional-mixin-fabric-0.6.4.jar')
+            }?.file?.toString()
+            if (conditionalMixinPath == null) {
+                throw new GradleException('Pinned Conditional Mixin 0.6.4 dependency is missing from PacketEvents.')
+            }
+            byte[] conditionalMixinBytes = readNestedZipEntry(packetEventsBytes, conditionalMixinPath)
+            def conditionalMixinMeta = parseNestedJson(conditionalMixinBytes, 'fabric.mod.json')
+            if (conditionalMixinMeta.id != 'conditional-mixin'
+                    || conditionalMixinMeta.version?.toString() != '0.6.4'
+                    || conditionalMixinMeta.license?.toString() != 'LGPL-3.0-only') {
+                throw new GradleException('Embedded Conditional Mixin metadata differs from the pinned LGPL-3.0-only source.')
+            }
+            if (readNestedZipEntry(conditionalMixinBytes, 'LICENSE_conditional-mixin').length == 0) {
+                throw new GradleException('Conditional Mixin embedded license text is empty.')
+            }
+
+            // The currently pinned Cloud Fabric bridge is intentionally incompatible with 1.21.4.
+            // Grim's own loader catches the missing optional bridge and disables only Grim commands.
+            def intermediaryPath = grimMeta.jars?.find {
+                it.file?.toString()?.contains('grimac-fabric-intermediary-2.3.75-2771209.jar')
+            }?.file?.toString()
+            if (intermediaryPath == null) {
+                throw new GradleException('GrimAC intermediary runtime for Minecraft 1.21.4 is missing.')
+            }
+            byte[] intermediaryBytes = readNestedZipEntry(grimBytes, intermediaryPath)
+            def intermediaryMeta = parseNestedJson(intermediaryBytes, 'fabric.mod.json')
+            def cloudPath = intermediaryMeta.jars?.find {
+                it.file?.toString()?.contains('cloud-fabric-2.0.0-beta.15.jar')
+            }?.file?.toString()
+            if (cloudPath == null) {
+                throw new GradleException('Pinned optional Cloud Fabric module is missing.')
+            }
+            byte[] cloudBytes = readNestedZipEntry(intermediaryBytes, cloudPath)
+            def cloudMeta = parseNestedJson(cloudBytes, 'fabric.mod.json')
+            if (cloudMeta.id != 'cloud'
+                    || cloudMeta.version?.toString() != '2.0.0-beta.15'
+                    || cloudMeta.license?.toString() != 'MIT'
+                    || !cloudMeta.depends?.minecraft?.toString()?.contains('>=1.21.11')
+                    || !cloudMeta.depends?.fabricloader?.toString()?.contains('>=0.18.2')) {
+                throw new GradleException('Cloud Fabric compatibility metadata changed; update the 1.21.4 command-availability audit.')
+            }
+
+            def peIntermediaryPath = packetEventsMeta.jars?.find {
+                it.file?.toString()?.contains('packetevents-fabric-intermediary-2.14.1+addb80e-SNAPSHOT.jar')
+            }?.file?.toString()
+            if (peIntermediaryPath == null) {
+                throw new GradleException('PacketEvents intermediary platform module is missing.')
+            }
+            byte[] peIntermediaryBytes = readNestedZipEntry(packetEventsBytes, peIntermediaryPath)
+            def peIntermediaryMeta = parseNestedJson(peIntermediaryBytes, 'fabric.mod.json')
+            def peSharedMixinPath = peIntermediaryMeta.mixins?.find { it.toString() == 'packetevents.mixins.json' }
+            if (peSharedMixinPath == null) {
+                throw new GradleException('PacketEvents intermediary aggregator is missing its shared Mixin configuration.')
+            }
+            def peSharedMixinConfig = parseNestedJson(peIntermediaryBytes, peSharedMixinPath.toString())
+            if ((peSharedMixinConfig.mixins ?: []).size() != 0
+                    || (peSharedMixinConfig.client ?: []).size() != 0
+                    || (peSharedMixinConfig.server ?: []).size() != 0) {
+                throw new GradleException('PacketEvents shared Mixin configuration is no longer empty; re-audit the 1.21.4 injection surface.')
+            }
+            def peVersionModulePath = peIntermediaryMeta.jars?.find {
+                it.file?.toString()?.contains('packetevents-fabric-mc1211-2.14.1+addb80e-SNAPSHOT.jar')
+            }?.file?.toString()
+            if (peVersionModulePath == null) {
+                throw new GradleException('PacketEvents Minecraft 1.21.4/1.21.1 intermediary module is missing.')
+            }
+            byte[] peVersionModuleBytes = readNestedZipEntry(peIntermediaryBytes, peVersionModulePath)
+            def peVersionModuleMeta = parseNestedJson(peVersionModuleBytes, 'fabric.mod.json')
+            if (peVersionModuleMeta.id != 'packetevents-mc1211'
+                    || peVersionModuleMeta.version?.toString() != '2.14.1+addb80e-SNAPSHOT'
+                    || !peVersionModuleMeta.depends?.minecraft?.toString()?.contains('>=1.20.5')
+                    || !peVersionModuleMeta.depends?.minecraft?.toString()?.contains('<26')
+                    || peVersionModuleMeta.mixins) {
+                throw new GradleException('PacketEvents 1.21.4 compatibility module metadata or Mixin surface changed.')
             }
             def mixinsEntry = jarFile.getEntry('baranac.mixins.json')
             def refmapEntry = jarFile.getEntry('BaranAC-refmap.json')
@@ -175,6 +339,9 @@ java {
 jar {
     from('LICENSE') { rename { "LICENSE_BaranAC" } }
     from('LICENSE') { into 'META-INF/licenses'; rename { "LICENSE_GrimAC" } }
+    from('LICENSE') { into 'META-INF/licenses'; rename { "LICENSE_PacketEvents" } }
+    from('LICENSE_CONDITIONAL_MIXIN') { into 'META-INF/licenses'; rename { "LICENSE_ConditionalMixin" } }
+    from('LICENSE_CLOUD') { into 'META-INF/licenses'; rename { "LICENSE_Cloud" } }
     from('THIRD_PARTY_NOTICES.md') {
         into 'META-INF'
         rename { 'THIRD_PARTY_NOTICES.md' }

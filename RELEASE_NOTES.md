@@ -1,3 +1,17 @@
+## BaranAC 0.1.0-alpha.33
+
+- Keep Fabric API external and confirm the nested outer-JAR layout still contains only the pinned GrimAC provider.
+- Audit GrimAC's actual nested dependency tree: PacketEvents Fabric 2.14.1+addb80e-SNAPSHOT (GPL-3.0), Conditional Mixin 0.6.4 (LGPL-3.0-only), and Cloud Fabric 2.0.0-beta.15 (MIT).
+- Add independent license notices and source provenance metadata for PacketEvents, Conditional Mixin and Cloud.
+- Publish exact source snapshots for GrimAC, PacketEvents and Conditional Mixin alongside the release.
+- Extend Gradle release verification to inspect nested JAR identities, versions, licenses, and the 1.21.4-selected PacketEvents compatibility module.
+- Document the exact BaranAC/GrimAC/PacketEvents Mixin targets and the optional Grim Cloud command bridge limitation on Minecraft 1.21.4.
+- Keep the Anti-Xray `@WrapOperation` path and one unified evidence/punishment pipeline.
+
+Installation: keep Fabric API 0.119.4+1.21.4 or another compatible 1.21.4 build installed separately. Do not separately install GrimAC or PacketEvents; both remain nested.
+
+Validation: Java 21 / Fabric 1.21.4 CI compilation, test task, nested dependency metadata checks, embedded license checks, exact source archive ZIP checks, release metadata and JAR integrity. Live dedicated-server loading and target-modpack Mixin/chunk-streaming testing remain required.
+
 ## BaranAC 0.1.0-alpha.32
 
 - Remove the aggregate Fabric API JAR from Jar-in-Jar packaging; keep it on the compile/remap classpath and declare Fabric API as an external server dependency (`>=0.119.4`).
