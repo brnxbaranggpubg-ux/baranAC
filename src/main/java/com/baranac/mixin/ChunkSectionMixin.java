@@ -1,5 +1,6 @@
 package com.baranac.mixin;
 
+import com.baranac.antixray.AntiXray;
 import com.baranac.antixray.AntiXrayPacketContext;
 import net.minecraft.block.BlockState;
 import net.minecraft.network.PacketByteBuf;
@@ -19,15 +20,28 @@ public abstract class ChunkSectionMixin {
     }
 
     /**
-     * Redirect only the block-state palette. In 1.21.4 the biome palette is
-     * exposed as ReadableContainer<RegistryEntry<Biome>>; targeting the generic
-     * ReadableContainer interface also catches that palette and causes a
-     * RegistryEntry-to-BlockState ClassCastException.
+     * Redirect only the block-state palette. The biome palette is a different
+     * container type and must remain on vanilla's original serialization path.
      */
     @Redirect(method = "toPacket",
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/chunk/PalettedContainer;writePacket(Lnet/minecraft/network/PacketByteBuf;)V"))
     private void baranac$writeMaskedBlockStates(PalettedContainer<BlockState> original, PacketByteBuf buf) {
-        AntiXrayPacketContext.sanitize(original).writePacket(buf);
+        PalettedContainer<BlockState> sanitized = AntiXrayPacketContext.sanitize(original);
+        if (sanitized == original) {
+            original.writePacket(buf);
+            return;
+        }
+
+        int writerIndex = buf.writerIndex();
+        try {
+            sanitized.writePacket(buf);
+        } catch (RuntimeException failure) {
+            // Do not leave a partially written palette in the chunk packet.
+            // Rewind and retry with vanilla's untouched source palette.
+            buf.writerIndex(writerIndex);
+            AntiXray.recordChunkPaletteFallback(failure);
+            original.writePacket(buf);
+        }
     }
 }
