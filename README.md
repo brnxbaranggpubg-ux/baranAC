@@ -65,8 +65,11 @@ The status command reports the bundled GrimAC runtime and unified engine domains
 
 - The chunk-section serializer redirects only `PalettedContainer<BlockState>.writePacket`; it does not intercept the biome `ReadableContainer<RegistryEntry<Biome>>` serializer.
 - Concealed ores, containers, shulker boxes and beds are obfuscated in chunk data and relevant block/block-entity updates.
-- Targets are sent normally when exposed to air or a non-opaque block. Chunk-edge targets are deliberately left visible rather than synchronously loading neighbouring chunks during packet encoding.
-- This is server-side data obfuscation, not a guarantee against every X-ray technique. Test with the specific server modpack and client versions.
+- Targets are sent normally when exposed to air or a non-opaque block. At chunk edges, neighbouring blocks are inspected only when that neighbouring chunk is already loaded; BaranAC never loads a chunk during packet encoding, and fails open at an unloaded edge.
+- Hidden ore break attempts are checked with server-side outline raycasts before a block can break; canceled actions are resynced using the mask state rather than the real hidden ore.
+- Unique occluded-ore attempts and a conservative ore-yield window can contribute evidence to Unified_World; neither directly kicks nor bans.
+- The chunk serializer rewinds and retries with the original palette if a sanitized palette write throws, and records a fallback counter.
+- This is layered server-side prevention and review evidence, not a guarantee against every X-ray technique. Test with the specific server modpack and client versions.
 
 ## Offline-mode / cracked-client compatibility
 
@@ -96,6 +99,7 @@ antixray.enabled=true
 antixray.ores=true
 antixray.containers=true
 antixray.beds=true
+antixray.detector.enabled=true
 checks.block-reach.enabled=true
 checks.scaffold.enabled=true
 ```
@@ -110,7 +114,7 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies GrimAC 2.3.75-2771209, verifies the embedded mod version, and creates `build/libs/BaranAC-0.1.0-alpha.26.jar`.
+The build pins and verifies GrimAC 2.3.75-2771209, verifies the embedded mod version, and creates `build/libs/BaranAC-0.1.0-alpha.30.jar`.
 
 **CI compilation and JAR integrity checks do not replace live server testing.** Required tests include vanilla sprint/jump, speed effects, ice/slime/honey, knockback, piston/explosion movement, water/climbing/Elytra, high ping, legitimate PvP, reach/placement behavior, chunk streaming and MSPT under load. New native signals are review-first; automatic punishments should remain disabled until these tests are complete.
 
@@ -166,3 +170,14 @@ This is a targeted fix for the reported Minecraft 1.21.4 alpha.27 crash. It has 
 - Require exact equality between the original and sanitized block-state palette packet sizes.
 - Fall back to the original palette if the sanitized result is either larger or smaller.
 - This is a defensive packet-layout safeguard for client-side `level_chunk_with_light` decode failures. A client/server live reproduction is still required to confirm the exact failure cause.
+
+## Alpha.30 — layered Anti-Xray and evidence pipeline
+
+- Add a server-side pre-break validator for fully-obscured ores. It samples nine points on the block outline and accepts the break when at least one ray is visible within the player's block interaction range plus a small latency allowance.
+- Cancel hidden-ore breaks with no visible ray. The cancellation resync preserves the obfuscated mask state and does not send the real ore or block-entity data.
+- Feed unique blocked hidden-ore attempts into the existing unified World evidence bus. A separate rolling ore-yield heuristic is emitted only after at least 48 unique mined blocks, at least 10 ores, and an ore share of 20% or more; this low-confidence feature is review evidence, not standalone proof.
+- Expand protected ore targets to include raw ore blocks and gilded blackstone, in addition to the existing overworld and Nether ores.
+- Inspect an adjacent chunk at chunk edges only when already loaded; never cause a chunk load from the packet serializer.
+- Add a writer-index rollback and vanilla-palette retry if the sanitized palette write throws. /baranac status reports the number of runtime palette fallbacks.
+- Add /baranac antixray-detection on|off; antixray.detector.enabled=true controls evidence collection separately from the protection itself.
+- Add JUnit boundary tests for the ore-yield policy. CI tests still do not replace live client/server chunk-streaming and legitimate-mining playtests.
