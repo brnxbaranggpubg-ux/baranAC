@@ -2,6 +2,7 @@ package com.baranac.command;
 
 import com.baranac.checks.BanService;
 import com.baranac.checks.PlayerViolationService;
+import com.baranac.checks.UnifiedDetectionEngine;
 import com.baranac.config.BaranConfig;
 import com.baranac.menu.BaranMenu;
 import com.baranac.practice.PracticeSpawner;
@@ -33,7 +34,7 @@ public final class BaranCommands {
                                     "[BaranAC] GrimAC=" + (grimMeta && grimRuntime)
                                             + " (meta=" + grimMeta + ", runtime=" + grimRuntime + ")"
                                             + " | Speed/Simulation + NoSlow=" + (grimMeta && grimRuntime)
-                                            + " | NativeChecks=Fly/Spider/KillAura/AutoClicker/BlockReach/Scaffold/AntiXray"
+                                            + " | UnifiedEngine=" + UnifiedDetectionEngine.status()
                                             + " | AutoBan=" + BaranConfig.isAutoBanEnabled()
                                             + " | AntiXray=" + (BaranConfig.isEnabled() && BaranConfig.isAntiXrayEnabled())), false);
                             return 1;

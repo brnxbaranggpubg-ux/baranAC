@@ -1,3 +1,16 @@
+## BaranAC 0.1.0-alpha.26
+
+- Replace separate final check outputs with one `UnifiedDetectionEngine` evidence bus covering Movement, Combat, Interaction, Protocol and World domains.
+- Combine GrimAC flags, native gravity/drag movement samples, horizontal friction/carry and movement-envelope calculations, combat rotation/target/timing evidence, accepted-attack hitbox range and block-use interaction geometry.
+- Require distinct evidence-family agreement or sustained repeated evidence inside a shared rolling window. Apply per-source and per-domain cooldowns.
+- Route all detector providers through `PlayerViolationService.flag` into the unified engine; persist, alert and count only final `Unified_*` domain outputs.
+- Retire standalone FlyMotionCheck and SpiderClimbCheck classes; their physics sampling is now part of the unified movement model.
+- Keep PandaAC out of the nested runtime. GrimAC remains the sole external provider bundled inside the one BaranAC JAR.
+- Keep automatic ban disabled by default; legacy alpha.25 per-module counters do not count toward the new unified threshold.
+- Add `UNIFIED_ENGINE_DESIGN.md` with calculation models, evidence-family mapping, thresholds and runtime test requirements.
+
+Validation: Java 21 / Fabric 1.21.4 build, embedded GrimAC SHA-512, fabric.mod.json version and JAR archive integrity. Live server false-positive and MSPT testing remains required.
+
 ## BaranAC 0.1.0-alpha.25
 
 - Remove PandaAC from the nested distribution to avoid overlapping connection, movement and server packet Mixin stacks alongside GrimAC and BaranAC.

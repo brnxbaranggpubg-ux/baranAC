@@ -2,6 +2,7 @@ package com.baranac.menu;
 
 import com.baranac.checks.BanService;
 import com.baranac.checks.PlayerViolationService;
+import com.baranac.checks.UnifiedDetectionEngine;
 import com.baranac.config.BaranConfig;
 import com.baranac.practice.PracticeSpawner;
 import net.minecraft.component.DataComponentTypes;
@@ -93,7 +94,8 @@ public final class BaranMenu {
                 case 4 -> {
                     player.sendMessage(Text.literal("[BaranAC] GrimAC=" +
                             (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("grimac") ? "OK" : "YOK")
-                            + " | NativeChecks=OK | AutoBan=" + BaranConfig.isAutoBanEnabled()), false);
+                            + " | UnifiedEngine=" + UnifiedDetectionEngine.status()
+                            + " | AutoBan=" + BaranConfig.isAutoBanEnabled()), false);
                     player.closeHandledScreen();
                 }
                 case 10 -> { player.closeHandledScreen(); PracticeSpawner.spawnTestPlayer(player); }

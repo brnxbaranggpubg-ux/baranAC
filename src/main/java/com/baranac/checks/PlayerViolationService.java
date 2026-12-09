@@ -65,7 +65,13 @@ public final class PlayerViolationService {
         else current.execute(task);
     }
 
+    /** All detector outputs enter the shared multi-model adjudication pipeline here. */
     public static void flag(ServerPlayerEntity player, String module, String evidence) {
+        if (!BaranConfig.isEnabled() || player == null) return;
+        UnifiedDetectionEngine.submit(player, safeModule(module), evidence);
+    }
+
+    public static void recordUnifiedFlag(ServerPlayerEntity player, String module, String evidence) {
         if (!BaranConfig.isEnabled()) return;
         UUID id = player.getUuid();
         String keyModule = safeModule(module);
@@ -131,7 +137,10 @@ public final class PlayerViolationService {
         int result = 0;
         String prefix = "player." + id + ".";
         for (String key : DATA.stringPropertyNames()) {
-            if (key.startsWith(prefix) && !key.endsWith(".name")) result += parse(DATA.getProperty(key, "0"));
+            if (key.startsWith(prefix)
+                    && key.substring(prefix.length()).startsWith("Unified_")) {
+                result += parse(DATA.getProperty(key, "0"));
+            }
         }
         return result;
     }
@@ -141,7 +150,8 @@ public final class PlayerViolationService {
         String prefix = "player." + id + ".";
         List<String> signals = new ArrayList<>();
         for (String key : DATA.stringPropertyNames()) {
-            if (key.startsWith(prefix) && !key.endsWith(".name")) {
+            if (key.startsWith(prefix)
+                    && key.substring(prefix.length()).startsWith("Unified_")) {
                 signals.add(key.substring(prefix.length()) + "=" + parse(DATA.getProperty(key, "0")) + "X");
             }
         }
@@ -167,6 +177,11 @@ public final class PlayerViolationService {
     public static String lastPlayerName() { return lastPlayerName; }
 
     private static String displayModule(String module) {
+        if (module.equals("Unified_Movement")) return "Birleşik Hareket";
+        if (module.equals("Unified_Combat")) return "Birleşik Combat";
+        if (module.equals("Unified_Interaction")) return "Birleşik Etkileşim";
+        if (module.equals("Unified_Protocol")) return "Birleşik Paket/Protokol";
+        if (module.equals("Unified_World")) return "Birleşik Dünya Kontrolü";
         if (module.equals("Grim_Simulation")) return "Speed / Elytra Simulation";
         if (module.equals("Grim_NoSlow")) return "NoSlow";
         if (module.equals("Grim_Timer") || module.equals("Grim_TimerLimit")
