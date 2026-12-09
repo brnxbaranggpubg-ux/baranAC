@@ -159,3 +159,15 @@ This preserves the original section's buffer budget and prefers skipping obfusca
 ## Alpha.29 — chunk packet byte-length invariant
 
 The Anti-Xray replacement palette is now accepted only when its encoded packet size is exactly equal to the original palette's size. A larger or smaller result falls back to the original data. This maintains the vanilla section layout and avoids shifting bytes consumed by subsequent chunk sections. The client-side `level_chunk_with_light` message still needs confirmation against the nested client decoder exception and the matching server log.
+
+
+## Alpha.30 — X-ray evidence families
+
+The World domain now receives two native X-ray-related evidence sources:
+
+- Xray / family hidden-data-access: each distinct attempt to break a currently fully-obscured ore is checked before the break. A nine-point outline raycast allows any legitimate visible sample; if all samples are blocked or out of range, the server cancels and resyncs the masked state. Unique attempts are submitted to the existing per-source cooldown and repeated-evidence policy.
+- OreMiningPattern / family ore-mining-pattern: a bounded rolling history of up to 256 unique block positions across five minutes. It submits a low-weight observation only after at least 48 mined positions, 10 ore positions, and an ore share of 20% or more. This heuristic alone is not a violation; it is intended to add context alongside independent hidden-access evidence.
+
+Neither provider bans or kicks. Both enter PlayerViolationService.flag and the existing UnifiedDetectionEngine path. The default antixray.detector.enabled=true setting controls evidence collection; disabling it does not disable chunk obfuscation or the server-side hidden-ore break prevention.
+
+The hidden-ore prevention is intentionally restricted to ores that BaranAC is already obfuscating. It does not block ordinary mining of exposed ores, containers, beds, or unrelated blocks. Its ray tests use the server's block outline and interaction-range allowance; runtime tuning still requires legitimate mining and latency tests.
