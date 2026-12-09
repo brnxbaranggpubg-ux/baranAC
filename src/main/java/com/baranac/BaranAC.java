@@ -3,6 +3,7 @@ package com.baranac;
 import com.baranac.checks.CombatRateCheck;
 import com.baranac.checks.PlayerViolationService;
 import com.baranac.checks.SpiderClimbCheck;
+import com.baranac.checks.WorldInteractionCheck;
 import com.baranac.checks.FlyMotionCheck;
 import com.baranac.antixray.AntiXray;
 import com.baranac.command.BaranCommands;
@@ -35,21 +36,21 @@ public final class BaranAC implements ModInitializer {
             CombatRateCheck.clear(handler.getPlayer().getUuid());
             SpiderClimbCheck.clear(handler.getPlayer().getUuid());
             FlyMotionCheck.clear(handler.getPlayer().getUuid());
+            WorldInteractionCheck.clear(handler.getPlayer().getUuid());
         });
 
         BaranCommands.register();
         SpiderClimbCheck.register();
         FlyMotionCheck.register();
+        WorldInteractionCheck.register();
         AntiXray.register();
 
         boolean grimMeta = FabricLoader.getInstance().isModLoaded("grimac");
         boolean grimRuntime = FabricLoader.getInstance().isModLoaded("grimac-fabric-intermediary")
                 || FabricLoader.getInstance().isModLoaded("grimac-fabric-official");
-        boolean panda = FabricLoader.getInstance().isModLoaded("panda-ac")
-                || FabricLoader.getInstance().isModLoaded("panda-anti-exploit");
 
-        LOGGER.info("BaranAC initialized. GrimAC meta={}, runtime={}, PandaAntiExploit={}, autoBan={}",
-                grimMeta, grimRuntime, panda, BaranConfig.isAutoBanEnabled());
+        LOGGER.info("BaranAC initialized. GrimAC meta={}, runtime={}, nativeChecks=Fly/Spider/KillAura/AutoClicker/BlockReach/Scaffold/AntiXray, autoBan={}",
+                grimMeta, grimRuntime, BaranConfig.isAutoBanEnabled());
         if (!grimMeta || !grimRuntime) {
             LOGGER.warn("GrimAC Fabric runtime was not detected. Speed/Simulation and NoSlow checks may not be active.");
         }
