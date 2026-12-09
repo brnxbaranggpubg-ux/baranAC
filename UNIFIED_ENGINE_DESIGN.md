@@ -130,3 +130,18 @@ PandaAC remains excluded from the nested distribution to avoid a second packet/m
 GitHub Actions build and JAR-integrity checks prove compilation and packaging, not real-play accuracy. Required runtime checks still include vanilla sprint/jump, speed effects, ice/slime/honey, knockback, piston/explosion movement, water/climbing/Elytra, high ping, combat styles, reach interactions, Scaffold patterns, chunk streaming and MSPT under realistic load.
 
 All new native signals are staff-review signals. Do not enable automatic punishment until those tests have been run and the evidence thresholds have been tuned from legitimate-player traces.
+
+
+## Alpha.27 provider expansion
+
+Alpha.27 adds native server telemetry for three previously under-covered surfaces:
+
+1. **Movement timing:** `ServerPlayNetworkHandlerMixin` forwards each post-vanilla movement packet to the shared engine. A rolling 1.5-second window must exceed 48 processed packets before a Timer signal is submitted. The unified evidence window and repeated-source policy still decide whether the domain is emitted.
+2. **Phase:** the world-tick sampler uses the block-only collision query for the player's bounding box. Four consecutive overlap samples are needed; movement exclusions, teleports, and dimension changes reset the trace.
+3. **Block actions:** `WorldInteractionCheck` records accepted block-item use cadence for FastPlace. `WorldMiningCheck` listens to Fabric's server-side AFTER block-break callback, so it only observes successful server-accepted breaks. A rolling fast-break window and same-world-tick multi-break feature are submitted as separate world evidence families.
+
+These additions remain advisory. They do not cancel packets, stop block breaks, teleport players, or ban directly. The unified domain score is a heuristic evidence score, not a probability.
+
+### Runtime coverage statement
+
+Alpha.27 covers common movement, combat, block-interaction, block-mining and chunk-obfuscation paths. It does **not** claim a complete native detector for every client modification. Protocol/inventory exploit coverage remains provider-dependent; X-ray handling is primarily data obfuscation; NoFall/NoSlow/knockback checks rely on the bundled GrimAC provider where present. Stable upstream defaults are retained; GrimAC experimental checks are not force-enabled. Live-server testing is still required for modded movement, high latency, unusual block shapes, haste/efficiency tools and custom item behavior.
