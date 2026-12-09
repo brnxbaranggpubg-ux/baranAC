@@ -234,7 +234,7 @@ public final class UnifiedDetectionEngine {
             boolean penetrating = !world.isBlockSpaceEmpty(player, player.getBoundingBox());
             state.phaseSamples = penetrating
                     ? Math.min(32, state.phaseSamples + 1)
-                    : Math.max(0, state.phaseSamples - 1);
+                    : 0;
             long phaseNow = System.nanoTime();
             if (state.phaseSamples >= 4
                     && phaseNow - state.lastPhaseReport >= 2_500_000_000L) {
