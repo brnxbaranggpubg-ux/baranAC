@@ -401,6 +401,9 @@ public final class UnifiedDetectionEngine {
         if (name.contains("scaffold") || name.contains("tower")) {
             return new Classification(Domain.INTERACTION, "placement-geometry", 1.15D);
         }
+        if (name.contains("oreminingpattern")) {
+            return new Classification(Domain.WORLD, "ore-mining-pattern", 1.10D);
+        }
         if (name.contains("fastbreak")) {
             return new Classification(Domain.WORLD, "mining-rate", 1.20D);
         }
