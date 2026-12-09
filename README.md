@@ -121,3 +121,30 @@ This artifact targets **Minecraft Java 1.21.4**, Fabric Loader and Java 21+. Via
 - BaranAC integration: GPL-3.0-only.
 - GrimAC: GPL-3.0; https://github.com/GrimAnticheat/Grim
 - Fabric API: Apache-2.0; https://github.com/FabricMC/fabric
+
+
+## Alpha.27 — expanded native coverage
+
+Alpha.27 expands the single unified signal pipeline without adding a second punishment path:
+
+- **Timer telemetry:** processed movement packets are measured over a rolling 1.5-second window. A sustained rate above 32 packets/second submits a Timer signal; a single burst is not enough for a unified violation.
+- **Phase telemetry:** the server checks the player's bounding box against block collision shapes. Four consecutive overlap samples are required before evidence is submitted.
+- **FastPlace telemetry:** accepted block-item use cadence is sampled over 1.5 seconds. The high-rate threshold is 18 uses; the detector is review-only.
+- **FastBreak/Nuker telemetry:** only server-accepted block-break callbacks are counted. The engine records both a rolling mining-rate window and unusual multi-block bursts inside one world tick.
+- **Lifecycle hygiene:** new per-player telemetry state is cleared on disconnect.
+
+### Coverage and limits
+
+| Module family | Provider in this build | Status |
+|---|---|---|
+| Speed / Fly / Spider / Simulation | GrimAC plus native movement physics | Active |
+| Timer | GrimAC plus native processed-packet cadence | Active |
+| NoSlow / Knockback / Explosion / vehicle movement | GrimAC provider | Active when the bundled Grim runtime loads |
+| Phase | GrimAC plus native block-collision overlap | Active |
+| KillAura / AutoClicker / entity reach | Native combat telemetry plus Grim Reach | Active |
+| BlockReach / Scaffold / FastPlace | Native Fabric block-use callbacks | Active |
+| FastBreak / Nuker | Native accepted block-break telemetry | Active, review-only |
+| X-ray | BaranAC chunk data obfuscation | Prevention, not a reliable X-ray detector |
+| Protocol / inventory manipulation | Unified domain can accept provider signals; no complete native packet/inventory suite is claimed in alpha.27 | Partial |
+
+GrimAC stable checks are retained with their upstream defaults. Experimental checks remain off; they are not silently enabled because their false-positive profile is different. Auto-ban remains off by default. All native signals still pass through `UnifiedDetectionEngine` and the single `PlayerViolationService` output path.
