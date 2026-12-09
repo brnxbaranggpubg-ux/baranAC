@@ -138,6 +138,40 @@ public final class UnifiedDetectionEngine {
         }
     }
 
+    /**
+     * Samples movement packet cadence after vanilla has processed each packet.
+     * A short burst is not enough: only a sustained rate above 32 packets per
+     * 1.5 seconds feeds the shared Timer evidence channel.
+     */
+    public static void recordMovementPacket(ServerPlayerEntity player) {
+        if (!eligible(player)) return;
+
+        long now = System.nanoTime();
+        PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
+        boolean report;
+        String evidence = "";
+
+        synchronized (state) {
+            while (!state.movementPacketTimes.isEmpty()
+                    && now - state.movementPacketTimes.peekFirst() > 1_500_000_000L) {
+                state.movementPacketTimes.removeFirst();
+            }
+            state.movementPacketTimes.addLast(now);
+            while (state.movementPacketTimes.size() > 96) {
+                state.movementPacketTimes.removeFirst();
+            }
+
+            report = state.movementPacketTimes.size() >= 48;
+            if (report) {
+                evidence = String.format(Locale.ROOT,
+                        "processed movement packet rate=%d/1500ms; threshold=48; sustained window",
+                        state.movementPacketTimes.size());
+            }
+        }
+
+        if (report) submit(player, "Timer", evidence);
+    }
+
     public static void clear(UUID playerId) {
         STATES.remove(playerId);
     }
@@ -165,9 +199,11 @@ public final class UnifiedDetectionEngine {
         boolean flyReport = false;
         boolean wallReport = false;
         boolean speedReport = false;
+        boolean phaseReport = false;
         String flyEvidence = "";
         String wallEvidence = "";
         String speedEvidence = "";
+        String phaseEvidence = "";
 
         synchronized (state) {
             if (state.lastPosition == null || state.lastWorld != world) {
@@ -190,6 +226,23 @@ public final class UnifiedDetectionEngine {
             if (!movementEligible(player)) {
                 state.resetMotion(position, world);
                 return;
+            }
+
+            // Phase/collision penetration: only repeated overlap with a solid
+            // collision volume is evidence. A single tick is ignored to allow
+            // for server corrections and block-shape transitions.
+            boolean penetrating = !world.isSpaceEmpty(player, player.getBoundingBox());
+            state.phaseSamples = penetrating
+                    ? Math.min(32, state.phaseSamples + 1)
+                    : Math.max(0, state.phaseSamples - 1);
+            long phaseNow = System.nanoTime();
+            if (state.phaseSamples >= 4
+                    && phaseNow - state.lastPhaseReport >= 2_500_000_000L) {
+                state.lastPhaseReport = phaseNow;
+                phaseReport = true;
+                phaseEvidence = String.format(Locale.ROOT,
+                        "player bounding box intersects block collision space for %d consecutive samples",
+                        state.phaseSamples);
             }
 
             double horizontalDistance = Math.hypot(dx, dz);
@@ -303,6 +356,7 @@ public final class UnifiedDetectionEngine {
         if (speedReport) submit(player, "Physics_Speed", speedEvidence);
         if (flyReport) submit(player, "Physics_Fly", flyEvidence);
         if (wallReport) submit(player, "Physics_Spider", wallEvidence);
+        if (phaseReport) submit(player, "Phase", phaseEvidence);
     }
 
     private static boolean movementEligible(ServerPlayerEntity player) {
@@ -338,11 +392,23 @@ public final class UnifiedDetectionEngine {
             return new Classification(name.contains("block") ? Domain.INTERACTION : Domain.COMBAT,
                     name.contains("block") ? "block-range" : "entity-range", 1.20D);
         }
-        if (name.contains("scaffold") || name.contains("fastplace") || name.contains("tower")) {
-            return new Classification(Domain.INTERACTION, "placement-sequence", 1.15D);
+        if (name.contains("phase")) {
+            return new Classification(Domain.MOVEMENT, "collision-penetration", 1.30D);
         }
-        if (name.contains("fastbreak") || name.contains("nuker") || name.contains("xray")) {
-            return new Classification(Domain.WORLD, "world-interaction", 1.15D);
+        if (name.contains("fastplace")) {
+            return new Classification(Domain.INTERACTION, "placement-cadence", 1.20D);
+        }
+        if (name.contains("scaffold") || name.contains("tower")) {
+            return new Classification(Domain.INTERACTION, "placement-geometry", 1.15D);
+        }
+        if (name.contains("fastbreak")) {
+            return new Classification(Domain.WORLD, "mining-rate", 1.20D);
+        }
+        if (name.contains("nuker")) {
+            return new Classification(Domain.WORLD, "area-mining", 1.20D);
+        }
+        if (name.contains("xray")) {
+            return new Classification(Domain.WORLD, "hidden-data-access", 1.15D);
         }
         if (name.contains("autoclicker") || name.contains("fastclick") || name.contains("click")) {
             return new Classification(Domain.COMBAT, "attack-cadence", 1.30D);
@@ -462,6 +528,7 @@ public final class UnifiedDetectionEngine {
         private final EnumMap<Domain, ArrayDeque<Observation>> history = new EnumMap<>(Domain.class);
         private final EnumMap<Domain, Long> lastDomainEmission = new EnumMap<>(Domain.class);
         private final Map<String, Long> lastSourceTimes = new ConcurrentHashMap<>();
+        private final ArrayDeque<Long> movementPacketTimes = new ArrayDeque<>();
 
         private ServerWorld lastWorld;
         private Vec3d lastPosition;
@@ -472,6 +539,8 @@ public final class UnifiedDetectionEngine {
         private int flySamples;
         private int wallSamples;
         private int speedSamples;
+        private int phaseSamples;
+        private long lastPhaseReport;
         private long lastFlyReport;
         private long lastWallReport;
         private long lastSpeedReport;
@@ -493,6 +562,7 @@ public final class UnifiedDetectionEngine {
             flySamples = 0;
             wallSamples = 0;
             speedSamples = 0;
+            phaseSamples = 0;
         }
     }
 
