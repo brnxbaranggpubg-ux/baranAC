@@ -3,6 +3,7 @@ package com.baranac;
 import com.baranac.checks.CombatRateCheck;
 import com.baranac.checks.PlayerViolationService;
 import com.baranac.checks.WorldInteractionCheck;
+import com.baranac.checks.WorldMiningCheck;
 import com.baranac.checks.UnifiedDetectionEngine;
 import com.baranac.antixray.AntiXray;
 import com.baranac.command.BaranCommands;
@@ -34,12 +35,14 @@ public final class BaranAC implements ModInitializer {
                 {
             CombatRateCheck.clear(handler.getPlayer().getUuid());
             WorldInteractionCheck.clear(handler.getPlayer().getUuid());
+            WorldMiningCheck.clear(handler.getPlayer().getUuid());
             UnifiedDetectionEngine.clear(handler.getPlayer().getUuid());
         });
 
         BaranCommands.register();
         UnifiedDetectionEngine.register();
         WorldInteractionCheck.register();
+        WorldMiningCheck.register();
         AntiXray.register();
 
         boolean grimMeta = FabricLoader.getInstance().isModLoaded("grimac");
