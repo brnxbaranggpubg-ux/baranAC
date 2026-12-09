@@ -4,6 +4,8 @@ import com.baranac.antixray.AntiXray;
 import com.baranac.antixray.AntiXrayPacketContext;
 import com.baranac.config.BaranConfig;
 import com.baranac.mixin.access.ChunkBlockEntityDataAccess;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.packet.s2c.play.ChunkData;
 import net.minecraft.util.math.BlockPos;
@@ -22,14 +24,15 @@ import java.util.List;
 public abstract class ChunkDataMixin {
     @Shadow @Final @Mutable private List<?> blockEntities;
 
-    @Inject(method = "writeSections", at = @At("HEAD"))
-    private static void baranac$beginChunkMask(PacketByteBuf buf, WorldChunk chunk, CallbackInfo ci) {
+    @WrapMethod(method = "writeSections")
+    private static void baranac$withChunkMaskContext(
+            PacketByteBuf buf, WorldChunk chunk, Operation<Void> original) {
         AntiXrayPacketContext.begin(chunk);
-    }
-
-    @Inject(method = "writeSections", at = @At("TAIL"))
-    private static void baranac$endChunkMask(PacketByteBuf buf, WorldChunk chunk, CallbackInfo ci) {
-        AntiXrayPacketContext.end();
+        try {
+            original.call(buf, chunk);
+        } finally {
+            AntiXrayPacketContext.end();
+        }
     }
 
     @Inject(method = "<init>(Lnet/minecraft/world/chunk/WorldChunk;)V", at = @At("TAIL"))
