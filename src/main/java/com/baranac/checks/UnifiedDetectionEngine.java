@@ -128,31 +128,14 @@ public final class UnifiedDetectionEngine {
         double permitted = player.getEntityInteractionRange();
         double tolerance = 0.70D;
 
-        if (nearestDistance <= permitted + tolerance) return;
-
-        long now = System.nanoTime();
-        PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
-        boolean report = false;
-        String evidence = "";
-        synchronized (state) {
-            trim(state.entityReachSamples, now);
-            state.entityReachSamples.addLast(new Observation(now, "EntityReach",
-                    "entity-hitbox-range", 1.15D,
-                    String.format(Locale.ROOT, "closest-hitbox-distance=%.2f allowed=%.2f tolerance=%.2f",
-                            nearestDistance, permitted, tolerance)));
-            while (state.entityReachSamples.size() > 8) state.entityReachSamples.removeFirst();
-
-            if (state.entityReachSamples.size() >= 3
-                    && now - state.lastEntityReachReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
-                state.lastEntityReachReport = now;
-                report = true;
-                evidence = String.format(Locale.ROOT,
-                        "accepted attacks beyond the entity hitbox envelope; samples=%d last=%.2f allowed=%.2f",
-                        state.entityReachSamples.size(), nearestDistance, permitted);
-                state.entityReachSamples.clear();
-            }
+        if (nearestDistance > permitted + tolerance) {
+            String evidence = String.format(Locale.ROOT,
+                    "accepted attack beyond target hitbox envelope; closest-hitbox-distance=%.2f allowed=%.2f tolerance=%.2f",
+                    nearestDistance, permitted, tolerance);
+            // The common 900 ms source cooldown handles repetition. Each accepted
+            // server attack is therefore an independently time-stamped observation.
+            submit(player, "EntityReach", evidence);
         }
-        if (report) submit(player, "EntityReach", evidence);
     }
 
     public static void clear(UUID playerId) {
@@ -479,7 +462,6 @@ public final class UnifiedDetectionEngine {
         private final EnumMap<Domain, ArrayDeque<Observation>> history = new EnumMap<>(Domain.class);
         private final EnumMap<Domain, Long> lastDomainEmission = new EnumMap<>(Domain.class);
         private final Map<String, Long> lastSourceTimes = new ConcurrentHashMap<>();
-        private final ArrayDeque<Observation> entityReachSamples = new ArrayDeque<>();
 
         private ServerWorld lastWorld;
         private Vec3d lastPosition;
@@ -493,7 +475,6 @@ public final class UnifiedDetectionEngine {
         private long lastFlyReport;
         private long lastWallReport;
         private long lastSpeedReport;
-        private long lastEntityReachReport;
 
         private PlayerState() {
             for (Domain domain : Domain.values()) {
