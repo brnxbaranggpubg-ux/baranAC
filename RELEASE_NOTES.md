@@ -51,3 +51,14 @@ Validation: Java 21 / Fabric 1.21.4 CI compilation, embedded JAR version check, 
 - Records the uploaded-source review and explains platform/license compatibility boundaries.
 
 Validation: GitHub Actions compilation and embedded JAR version verification. Live server playtests remain required to tune false-positive rates under real ping/TPS and varied legitimate combat styles.
+
+
+## BaranAC 0.1.0-alpha.27
+
+- Extended the unified movement engine with sustained movement-packet cadence telemetry for Timer and block-collision overlap telemetry for Phase.
+- Added a Fabric server-side mining provider for accepted FastBreak/Nuker evidence.
+- Added accepted block-use cadence telemetry for FastPlace.
+- Routed every new observation through the existing unified adjudicator and single staff/punishment output path.
+- Added disconnect cleanup for the new player telemetry.
+- Kept auto-ban disabled by default and left upstream experimental GrimAC checks disabled.
+- Runtime coverage remains review-first; see `UNIFIED_ENGINE_DESIGN.md` for current limitations and live-test requirements.
