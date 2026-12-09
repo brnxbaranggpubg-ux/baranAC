@@ -82,7 +82,8 @@ public final class PlayerViolationService {
                     + keyModule + " | " + count + "X | " + clean(evidence));
         }
 
-        String alertKey = id + ":" + keyModule;
+        // Shared cooldown per player keeps simultaneous check families from stacking alerts.
+        String alertKey = id.toString();
         long now = System.currentTimeMillis();
         long previous = ALERT_TIMES.getOrDefault(alertKey, 0L);
         if (now - previous >= BaranConfig.alertCooldownMillis()) {
