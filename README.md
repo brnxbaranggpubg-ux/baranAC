@@ -154,8 +154,15 @@ GrimAC stable checks are retained with their upstream defaults. Experimental che
 
 Alpha.27 could overflow the pre-sized chunk-section output buffer while masking a section. Vanilla calculates chunk section packet capacity from the original palette sizes; replacing a target state with a state not already present can enlarge a local palette and increase its bits-per-entry.
 
-Alpha.28 fixes this by choosing the most common opaque, non-target block state already present in the same section as the mask value. This does not add a palette entry. Before returning the masked container, BaranAC also compares its serialized packet size with the original and falls back to the untouched original when the replacement would be larger.
+Alpha.28 chose the most common opaque, non-target block state already present in the same section as the mask value, avoiding a new palette entry. Alpha.29 tightens the packet invariant: the replacement palette is used only when its serialized size is exactly equal to the original. If the result would be either larger or smaller, BaranAC writes the untouched original palette instead, preserving the section's exact byte length and preventing later section data from shifting.
 
-The change is fail-safe against writerIndex/maxCapacity overflow in the Anti-Xray block-state serialization path. In an unusual section with no opaque non-target state available, masking is skipped for that section rather than expanding the palette.
+If no opaque non-target state is available, or if the exact-size invariant is not met, masking is skipped for that section rather than risking malformed chunk data.
 
 This is a targeted fix for the reported Minecraft 1.21.4 alpha.27 crash. It has CI compilation and packaged-JAR verification, but still needs live chunk-streaming regression tests on the affected server.
+
+
+## Alpha.29 — chunk decode packet-length safeguard
+
+- Require exact equality between the original and sanitized block-state palette packet sizes.
+- Fall back to the original palette if the sanitized result is either larger or smaller.
+- This is a defensive packet-layout safeguard for client-side `level_chunk_with_light` decode failures. A client/server live reproduction is still required to confirm the exact failure cause.
