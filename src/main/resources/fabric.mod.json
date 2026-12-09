@@ -3,7 +3,7 @@
   "id": "baranac",
   "version": "${version}",
   "name": "BaranAC",
-  "description": "Server-side Fabric anti-cheat distribution powered by GrimAC and native BaranAC checks, with unified administration and staff review.",
+  "description": "Single unified multi-model detection engine for Minecraft 1.21.4 Fabric servers, with GrimAC as an internal signal provider.",
   "authors": ["BaranAC Team"],
   "contact": {
     "homepage": "https://github.com/brnxbaranggpubg-ux/baranAC",
