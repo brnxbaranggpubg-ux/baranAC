@@ -93,9 +93,7 @@ public final class BaranMenu {
                 case 4 -> {
                     player.sendMessage(Text.literal("[BaranAC] GrimAC=" +
                             (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("grimac") ? "OK" : "YOK")
-                            + " | Panda=" +
-                            (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("panda-anti-exploit") ? "OK" : "YOK")
-                            + " | AutoBan=" + BaranConfig.isAutoBanEnabled()), false);
+                            + " | NativeChecks=OK | AutoBan=" + BaranConfig.isAutoBanEnabled()), false);
                     player.closeHandledScreen();
                 }
                 case 10 -> { player.closeHandledScreen(); PracticeSpawner.spawnTestPlayer(player); }

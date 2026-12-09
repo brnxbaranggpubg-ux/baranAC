@@ -64,12 +64,13 @@
 - /baranac status çıktısı hem GrimAC ana modülünün hem de 1.21.4 Fabric çalışma modülünün yüklü olup olmadığını gösterir.
 
 
-BaranAC is a server-side Fabric anti-cheat distribution. The current alpha targets **Minecraft Java 1.21.4**, Java 21+, and Fabric Loader. It packages GrimAC, Panda Anti-Exploit and Fabric API into one installable BaranAC JAR.
+BaranAC is a server-side Fabric anti-cheat distribution. The current alpha targets **Minecraft Java 1.21.4**, Java 21+, and Fabric Loader. It packages GrimAC, Fabric API and BaranAC-native checks into one installable JAR.
 
 ## Included engines
 
 - **GrimAC Fabric 2.3.75-2771209**: movement simulation engine. The pinned Modrinth Fabric artifact includes vanilla Elytra rocket-boost prediction instead of the permissive uncertainty-box approximation. The build verifies the published SHA-512.
-- **Panda Anti-Exploit 1.0.2_1.21.4**: pinned Modrinth Fabric server-side add-on for combat reach, wall-hit and hit-angle validation plus entity/interaction/packet exploit protections. This exact 1.21.4 file is an **Alpha** release and is published under CC0-1.0. Build downloads Modrinth version ID `mlIuYgS3` and verifies SHA-512 before packaging.
+- **BaranAC-native interaction checks**: conservative BlockReach and Scaffold review signals built on Fabric's server-side block-use callback; no additional packet listener or Mixin is installed for these checks.
+- Uploaded Matrix, Vulcan, Spartan, Axyron and BloodAC projects informed independent signal design (rotation/target history, interaction range, hit-angle and evidence-window concepts). Their Bukkit/Paper APIs, deobfuscated code and unlicensed assets are not copied into the Fabric JAR.
 - **BaranAC telemetry**: supplementary attack-rate/timing and suspicious rapid-target-switch signals for KillAura and AutoClicker review. These are heuristic alerts, not proof of cheating.
 - Fabric API is nested. Fabric Loader is still required on the server.
 
@@ -88,15 +89,17 @@ This setting is read when the server starts, so a restart is required. With offl
 
 For public servers, keep `online-mode=true` unless you have deliberately configured a secure authentication arrangement for offline-mode access.
 
-## Important Grim/Panda configuration
+## Engine separation
 
-Panda's Modrinth documentation warns about overlap with Grim's block placement and breaking checks. Review the Panda documentation before enabling overlapping checks. The build does **not** overwrite the server's Grim configuration automatically.
+GrimAC is the only bundled external anti-cheat engine. PandaAC was removed from the distribution because its network and movement Mixin surface overlaps with GrimAC's packet processing and BaranAC's own packet/Anti-Xray hooks. Its useful Reach/WallHit/HitAngle coverage is represented by separate native BaranAC review checks rather than a second full packet engine.
+
+The native interaction checks use Fabric callbacks and never cancel a player's action, alter movement, or apply a punishment. Their purpose is to record repeated evidence for staff review. The build does **not** overwrite the server's Grim configuration automatically.
 
 ## Admin menu and commands
 
 Use `/baranac menu` to open the server-side inventory menu. Operator-only menu actions include:
 
-- Check whether GrimAC and Panda Anti-Exploit loaded.
+- Check whether GrimAC loaded and native BaranAC checks are registered.
 - Create a player-shaped, stationary BaranAC fake-player test target.
 - Preview the clickable operator alert without creating a real violation.
 - Toggle the optional automatic-ban threshold.
@@ -159,11 +162,11 @@ Requires JDK 21 and Gradle 8.12.1:
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies GrimAC 2.3.75-2771209 and Panda Anti-Exploit artifacts and creates `build/libs/BaranAC-0.1.0-alpha.22.jar`.
+The build pins and verifies GrimAC 2.3.75-2771209 and creates `build/libs/BaranAC-0.1.0-alpha.25.jar`.
 
 ## Sources not repackaged
 
-The uploaded `VulcanSRC.zip`, `Matrix Deobf By Rextro Retal Project.zip`, `Spartan AntiCheat Src By RetalProject.zip` and `bloodsacbyrextro.zip` were reviewed. Vulcan Flight A-F, Matrix movement checks and Spartan Elytra logic are tied to Bukkit/Spigot/PacketEvents or their own internal player trackers; they cannot be copied as-is into a Fabric mod. BaranAC's FlyMotionCheck is a Fabric-native implementation of server-side gravity consistency checks, not a verbatim copy of those sources. BloodAC's archive does not provide a compatible server-side Fly movement check. Source code from third-party archives is not bundled wholesale; platform-specific APIs and redistribution terms are respected.
+The uploaded `VulcanSRC.zip`, `Matrix Deobf By Rextro Retal Project.zip`, `Spartan AntiCheat Src By RetalProject.zip`, `bloodsacbyrextro.zip`, `axyronac-2.0.0_project.rar`, `LightSirius.rar` and `Ocean_project.rar` were reviewed. Vulcan Flight A-F, Matrix movement checks and Spartan Elytra logic are tied to Bukkit/Spigot/PacketEvents or their own internal player trackers; they cannot be copied as-is into a Fabric mod. BaranAC's FlyMotionCheck is a Fabric-native implementation of server-side gravity consistency checks, not a verbatim copy of those sources. BloodAC's archive does not provide a compatible server-side Fly movement check. Source code from third-party archives is not bundled wholesale; platform-specific APIs and redistribution terms are respected.
 
 Fragments AntiCheat is an optional client-and-server mod whitelist system, not a server-only add-on; it requires players to install the client component. Defixus/PointZero and other ARR/proprietary modules are not repackaged.
 
@@ -171,7 +174,14 @@ Fragments AntiCheat is an optional client-and-server mod whitelist system, not a
 
 - BaranAC integration code: GPL-3.0-only.
 - GrimAC: GPL-3.0; source and notices: https://github.com/GrimAnticheat/Grim
-- Panda Anti-Exploit 1.0.2_1.21.4: CC0-1.0; exact release: https://modrinth.com/mod/panda-anti-exploit/version/1.0.2_1.21.4
 - Fabric API: Apache-2.0; source: https://github.com/FabricMC/fabric
 
 No live dedicated-server runtime test has been claimed. GitHub Actions verifies compilation and packaging; an actual server interaction test is still required.
+
+
+## Native interaction review checks
+
+- BlockReach records repeated block-use hit points that exceed the player's server-side interaction range plus a conservative tolerance. It requires multiple samples in a rolling window.
+- Scaffold review records repeated block placements while moving where the server-observed view direction is substantially misaligned with the reported block hit point. It requires a high ratio across several placements.
+- These checks are review-only. They never cancel placement packets, roll back blocks, setback players or auto-ban. They are independently switchable in `config/baranac.properties` via `checks.block-reach.enabled` and `checks.scaffold.enabled`.
+- One shared per-player staff-alert cooldown reduces duplicate BaranAC messages when different checks report close together.

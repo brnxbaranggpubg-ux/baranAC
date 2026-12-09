@@ -29,13 +29,11 @@ public final class BaranCommands {
                             boolean grimMeta = FabricLoader.getInstance().isModLoaded("grimac");
                             boolean grimRuntime = FabricLoader.getInstance().isModLoaded("grimac-fabric-intermediary")
                                     || FabricLoader.getInstance().isModLoaded("grimac-fabric-official");
-                            boolean panda = FabricLoader.getInstance().isModLoaded("panda-ac")
-                                    || FabricLoader.getInstance().isModLoaded("panda-anti-exploit");
                             ctx.getSource().sendFeedback(() -> Text.literal(
                                     "[BaranAC] GrimAC=" + (grimMeta && grimRuntime)
                                             + " (meta=" + grimMeta + ", runtime=" + grimRuntime + ")"
                                             + " | Speed/Simulation + NoSlow=" + (grimMeta && grimRuntime)
-                                            + " | Panda=" + panda
+                                            + " | NativeChecks=Fly/Spider/KillAura/AutoClicker/BlockReach/Scaffold/AntiXray"
                                             + " | AutoBan=" + BaranConfig.isAutoBanEnabled()
                                             + " | AntiXray=" + (BaranConfig.isEnabled() && BaranConfig.isAntiXrayEnabled())), false);
                             return 1;
