@@ -27,6 +27,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class WorldInteractionCheck {
     private static final long WINDOW_NANOS = 5_000_000_000L;
     private static final long FLAG_COOLDOWN_NANOS = 10_000_000_000L;
+    private static final long FAST_PLACE_WINDOW_NANOS = 1_500_000_000L;
+    private static final long FAST_PLACE_COOLDOWN_NANOS = 2_500_000_000L;
     private static final double REACH_TOLERANCE = 0.75D;
     private static final double SCAFFOLD_ANGLE_DEGREES = 52.0D;
     private static final double MIN_HORIZONTAL_SPEED = 0.12D;
@@ -44,7 +46,8 @@ public final class WorldInteractionCheck {
         if (!(world instanceof ServerWorld)
                 || !(player instanceof ServerPlayerEntity serverPlayer)
                 || !isEligible(player)
-                || (!BaranConfig.isBlockReachCheckEnabled() && !BaranConfig.isScaffoldCheckEnabled())) {
+                || (!BaranConfig.isBlockReachCheckEnabled() && !BaranConfig.isScaffoldCheckEnabled()
+                && !BaranConfig.isFastPlaceCheckEnabled())) {
             return ActionResult.PASS;
         }
 
@@ -69,8 +72,10 @@ public final class WorldInteractionCheck {
         State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
         boolean blockReachFlag = false;
         boolean scaffoldFlag = false;
+        boolean fastPlaceFlag = false;
         String reachEvidence = "";
         String scaffoldEvidence = "";
+        String fastPlaceEvidence = "";
 
         synchronized (state) {
             if (BaranConfig.isBlockReachCheckEnabled()) {
@@ -85,6 +90,22 @@ public final class WorldInteractionCheck {
                     reachEvidence = String.format(java.util.Locale.ROOT,
                             "block-use range: %.2f > allowed %.2f (+%.2f buffer); repeated samples=%d",
                             distance, permittedReach, REACH_TOLERANCE, overRange);
+                }
+            }
+
+            if (BaranConfig.isFastPlaceCheckEnabled()) {
+                state.placementTimes.addLast(now);
+                while (!state.placementTimes.isEmpty()
+                        && now - state.placementTimes.peekFirst() > FAST_PLACE_WINDOW_NANOS) {
+                    state.placementTimes.removeFirst();
+                }
+                if (state.placementTimes.size() >= 18
+                        && now - state.lastFastPlaceFlagAt >= FAST_PLACE_COOLDOWN_NANOS) {
+                    state.lastFastPlaceFlagAt = now;
+                    fastPlaceFlag = true;
+                    fastPlaceEvidence = String.format(java.util.Locale.ROOT,
+                            "accepted block-item use cadence=%d/1500ms; staff-review threshold=18",
+                            state.placementTimes.size());
                 }
             }
 
@@ -110,6 +131,9 @@ public final class WorldInteractionCheck {
         }
         if (scaffoldFlag) {
             PlayerViolationService.flag(serverPlayer, "Scaffold", scaffoldEvidence);
+        }
+        if (fastPlaceFlag) {
+            PlayerViolationService.flag(serverPlayer, "FastPlace", fastPlaceEvidence);
         }
         return ActionResult.PASS;
     }
@@ -140,7 +164,9 @@ public final class WorldInteractionCheck {
     private static final class State {
         private final ArrayDeque<Sample> reachSamples = new ArrayDeque<>();
         private final ArrayDeque<Sample> placementSamples = new ArrayDeque<>();
+        private final ArrayDeque<Long> placementTimes = new ArrayDeque<>();
         private long lastReachFlagAt;
         private long lastScaffoldFlagAt;
+        private long lastFastPlaceFlagAt;
     }
 }

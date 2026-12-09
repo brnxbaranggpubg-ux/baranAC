@@ -21,6 +21,8 @@ public final class BaranConfig {
     private static volatile boolean antiXrayBedsEnabled = true;
     private static volatile boolean blockReachCheckEnabled = true;
     private static volatile boolean scaffoldCheckEnabled = true;
+    private static volatile boolean fastPlaceCheckEnabled = true;
+    private static volatile boolean miningCheckEnabled = true;
 
     private BaranConfig() {}
 
@@ -39,6 +41,8 @@ public final class BaranConfig {
             p.setProperty("antixray.beds", "true");
             p.setProperty("checks.block-reach.enabled", "true");
             p.setProperty("checks.scaffold.enabled", "true");
+            p.setProperty("checks.fast-place.enabled", "true");
+            p.setProperty("checks.mining.enabled", "true");
             try (OutputStream out = Files.newOutputStream(FILE)) {
                 p.store(out, "BaranAC configuration. Auto-ban defaults to off.");
             }
@@ -55,6 +59,8 @@ public final class BaranConfig {
         antiXrayBedsEnabled = Boolean.parseBoolean(p.getProperty("antixray.beds", "true"));
         blockReachCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.block-reach.enabled", "true"));
         scaffoldCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.scaffold.enabled", "true"));
+        fastPlaceCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.fast-place.enabled", "true"));
+        miningCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.mining.enabled", "true"));
     }
 
     private static int parseInt(Properties p, String key, int fallback) {
@@ -89,6 +95,8 @@ public final class BaranConfig {
     public static boolean isAntiXrayBedsEnabled() { return antiXrayBedsEnabled; }
     public static boolean isBlockReachCheckEnabled() { return blockReachCheckEnabled; }
     public static boolean isScaffoldCheckEnabled() { return scaffoldCheckEnabled; }
+    public static boolean isFastPlaceCheckEnabled() { return fastPlaceCheckEnabled; }
+    public static boolean isMiningCheckEnabled() { return miningCheckEnabled; }
     public static boolean isEnabled() { return enabled; }
     public static int maxAttacksPerSecond() { return maxAttacksPerSecond; }
     public static long alertCooldownMillis() { return alertCooldownMillis; }
