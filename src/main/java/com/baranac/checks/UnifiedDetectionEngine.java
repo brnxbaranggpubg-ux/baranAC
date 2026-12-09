@@ -1,0 +1,537 @@
+package com.baranac.checks;
+
+import com.baranac.config.BaranConfig;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.block.BlockState;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+
+import java.util.ArrayDeque;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * The single BaranAC adjudication engine.
+ *
+ * External and native detectors are signal providers only. They do not persist
+ * individual violations, alert staff, or punish players. Every signal is mapped
+ * to a domain/family and evaluated together in a rolling evidence window here.
+ *
+ * Movement combines three independent views:
+ *  - a vanilla gravity/drag residual model (vertical and wall-contact movement),
+ *  - a surface-friction carry model inspired by packet anti-cheats,
+ *  - an attribute-based movement envelope with collision/surface grace.
+ *
+ * Combat and interaction providers contribute their own rotation, target,
+ * cadence, range and placement evidence to the same player state.
+ *
+ * This engine is review-first: it does not cancel packets, teleport players,
+ * roll back blocks or punish directly. A unified domain result is sent to the
+ * one PlayerViolationService output path.
+ */
+public final class UnifiedDetectionEngine {
+    private static final long EVIDENCE_WINDOW_NANOS = 18_000_000_000L;
+    private static final long SOURCE_COOLDOWN_NANOS = 900_000_000L;
+    private static final long DOMAIN_COOLDOWN_NANOS = 12_000_000_000L;
+    private static final long MOVEMENT_FLAG_COOLDOWN_NANOS = 10_000_000_000L;
+
+    private static final double GRAVITY = 0.08D;
+    private static final double AIR_DRAG = 0.98D;
+    private static final double HORIZONTAL_AIR_DRAG = 0.91D;
+
+    private static final int REQUIRED_FLY_SAMPLES = 6;
+    private static final int REQUIRED_WALL_SAMPLES = 5;
+    private static final int REQUIRED_SPEED_SAMPLES = 7;
+
+    private static final Map<UUID, PlayerState> STATES = new ConcurrentHashMap<>();
+
+    private UnifiedDetectionEngine() {}
+
+    public static void register() {
+        ServerTickEvents.END_WORLD_TICK.register(UnifiedDetectionEngine::onWorldTick);
+    }
+
+    /**
+     * Ingests a detector result. The source name is translated into a shared
+     * domain and evidence family; repeated reports from one source are capped
+     * by a per-source cooldown and do not become independent families.
+     */
+    public static void submit(ServerPlayerEntity player, String source, String details) {
+        if (player == null || !BaranConfig.isEnabled()) return;
+
+        String safeSource = normalize(source);
+        Classification classification = classify(safeSource);
+        if (classification == null) return;
+
+        long now = System.nanoTime();
+        PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
+
+        boolean emit = false;
+        String unifiedDetails = "";
+        synchronized (state) {
+            Long previousSourceTime = state.lastSourceTimes.get(safeSource);
+            if (previousSourceTime != null && now - previousSourceTime < SOURCE_COOLDOWN_NANOS) {
+                return;
+            }
+            state.lastSourceTimes.put(safeSource, now);
+
+            ArrayDeque<Observation> history = state.history.get(classification.domain);
+            trim(history, now);
+            history.addLast(new Observation(now, safeSource, classification.family,
+                    classification.weight, clean(details)));
+            while (history.size() > 32) history.removeFirst();
+
+            Evaluation evaluation = evaluate(classification.domain, history);
+            long lastEmission = state.lastDomainEmission.getOrDefault(classification.domain, 0L);
+            if (evaluation.confirmed && now - lastEmission >= DOMAIN_COOLDOWN_NANOS) {
+                state.lastDomainEmission.put(classification.domain, now);
+                unifiedDetails = evaluation.describe(classification.domain);
+                history.clear();
+                emit = true;
+            }
+        }
+
+        if (emit) {
+            PlayerViolationService.recordUnifiedFlag(player,
+                    classification.domain.storageKey, unifiedDetails);
+        }
+    }
+
+    /**
+     * Called after vanilla has routed an accepted player attack. It measures
+     * the closest point on the server target hitbox, not only entity-center
+     * distance. A range observation is retained only after repeated accepted
+     * attacks, with a latency/shape tolerance before it enters the evidence bus.
+     */
+    public static void recordAttack(ServerPlayerEntity player, Entity target) {
+        if (!eligible(player) || target == null || target.isRemoved()
+                || target.getWorld() != player.getWorld()) {
+            return;
+        }
+
+        Vec3d eye = player.getEyePos();
+        Box box = target.getBoundingBox();
+        double nearestX = clamp(eye.x, box.minX, box.maxX);
+        double nearestY = clamp(eye.y, box.minY, box.maxY);
+        double nearestZ = clamp(eye.z, box.minZ, box.maxZ);
+        double nearestDistance = eye.distanceTo(new Vec3d(nearestX, nearestY, nearestZ));
+        double permitted = player.getEntityInteractionRange();
+        double tolerance = 0.70D;
+
+        if (nearestDistance <= permitted + tolerance) return;
+
+        long now = System.nanoTime();
+        PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
+        boolean report = false;
+        String evidence = "";
+        synchronized (state) {
+            trim(state.entityReachSamples, now);
+            state.entityReachSamples.addLast(new Observation(now, "EntityReach",
+                    "entity-hitbox-range", 1.15D,
+                    String.format(Locale.ROOT, "closest-hitbox-distance=%.2f allowed=%.2f tolerance=%.2f",
+                            nearestDistance, permitted, tolerance)));
+            while (state.entityReachSamples.size() > 8) state.entityReachSamples.removeFirst();
+
+            if (state.entityReachSamples.size() >= 3
+                    && now - state.lastEntityReachReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
+                state.lastEntityReachReport = now;
+                report = true;
+                evidence = String.format(Locale.ROOT,
+                        "accepted attacks beyond the entity hitbox envelope; samples=%d last=%.2f allowed=%.2f",
+                        state.entityReachSamples.size(), nearestDistance, permitted);
+                state.entityReachSamples.clear();
+            }
+        }
+        if (report) submit(player, "EntityReach", evidence);
+    }
+
+    public static void clear(UUID playerId) {
+        STATES.remove(playerId);
+    }
+
+    public static String status() {
+        return "active; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
+    }
+
+    private static void onWorldTick(ServerWorld world) {
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            sampleMovement(world, player);
+        }
+    }
+
+    /**
+     * Multi-model movement sampling. A single residual cannot create a flag:
+     * the horizontal model requires both friction carry and absolute movement
+     * envelope disagreement across several server ticks.
+     */
+    private static void sampleMovement(ServerWorld world, ServerPlayerEntity player) {
+        UUID id = player.getUuid();
+        PlayerState state = STATES.computeIfAbsent(id, ignored -> new PlayerState());
+        Vec3d position = player.getPos();
+
+        boolean flyReport = false;
+        boolean wallReport = false;
+        boolean speedReport = false;
+        String flyEvidence = "";
+        String wallEvidence = "";
+        String speedEvidence = "";
+
+        synchronized (state) {
+            if (state.lastPosition == null || state.lastWorld != world) {
+                state.resetMotion(position, world);
+                return;
+            }
+
+            double dx = position.x - state.lastPosition.x;
+            double dy = position.y - state.lastPosition.y;
+            double dz = position.z - state.lastPosition.z;
+            double displacementSquared = dx * dx + dy * dy + dz * dz;
+
+            // Server teleports, dimension changes and large corrections reset
+            // all predictors instead of becoming movement evidence.
+            if (displacementSquared > 16.0D) {
+                state.resetMotion(position, world);
+                return;
+            }
+
+            if (!movementEligible(player)) {
+                state.resetMotion(position, world);
+                return;
+            }
+
+            double horizontalDistance = Math.hypot(dx, dz);
+            boolean onGround = player.isOnGround();
+            state.airTicks = onGround ? 0 : Math.min(1200, state.airTicks + 1);
+            state.groundedTicks = onGround ? Math.min(1200, state.groundedTicks + 1) : 0;
+
+            BlockPos supportPos = BlockPos.ofFloored(player.getX(), player.getY() - 0.05D, player.getZ());
+            BlockState supportState = world.getBlockState(supportPos);
+            double slipperiness = supportState.getBlock().getSlipperiness();
+            boolean specialSurface = slipperiness > 0.78D;
+
+            // Model A: carry/friction prediction. The server's effective movement
+            // speed is already attribute-aware (including normal modifiers).
+            double effectiveSpeed = Math.max(0.04D, player.getMovementSpeed());
+            double drag = onGround
+                    ? clamp(slipperiness * 0.91D, 0.35D, 0.98D)
+                    : HORIZONTAL_AIR_DRAG;
+            double accelerationBudget = effectiveSpeed * (onGround ? 0.95D : 0.27D);
+            double predictedCarry = state.lastHorizontalSpeed * drag + accelerationBudget;
+            double frictionResidual = horizontalDistance - predictedCarry;
+
+            // Model B: an independent absolute envelope. A broad tolerance is
+            // retained for sprinting, jump transitions, potion modifiers and
+            // high-friction surfaces; this is intentionally a staff-review signal.
+            double absoluteEnvelope = Math.max(0.42D, effectiveSpeed * 2.85D + 0.14D);
+            if (specialSurface) absoluteEnvelope += 0.12D;
+
+            Vec3d serverVelocity = player.getVelocity();
+            double velocitySquared = serverVelocity.x * serverVelocity.x
+                    + serverVelocity.z * serverVelocity.z;
+            boolean possibleImpulse = velocitySquared > 0.36D
+                    || Math.abs(horizontalDistance - state.lastHorizontalSpeed) > 0.22D;
+
+            boolean enoughContext = state.airTicks >= 3 || state.groundedTicks >= 3;
+            boolean frictionOutlier = horizontalDistance > 0.38D
+                    && frictionResidual > (specialSurface ? 0.12D : 0.075D);
+            boolean envelopeOutlier = horizontalDistance > absoluteEnvelope;
+            boolean combinedSpeedOutlier = enoughContext
+                    && !possibleImpulse
+                    && !player.horizontalCollision
+                    && frictionOutlier
+                    && envelopeOutlier;
+
+            state.speedSamples = combinedSpeedOutlier
+                    ? Math.min(32, state.speedSamples + 1)
+                    : Math.max(0, state.speedSamples - 1);
+
+            if (state.speedSamples >= REQUIRED_SPEED_SAMPLES
+                    && System.nanoTime() - state.lastSpeedReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
+                state.lastSpeedReport = System.nanoTime();
+                speedReport = true;
+                speedEvidence = String.format(Locale.ROOT,
+                        "friction-model residual=%.3f; observed=%.3f; predicted=%.3f; envelope=%.3f; " +
+                                "surface-friction=%.2f; confirmed-ticks=%d",
+                        frictionResidual, horizontalDistance, predictedCarry, absoluteEnvelope,
+                        slipperiness, state.speedSamples);
+                state.speedSamples = 0;
+            }
+
+            // Model C: vertical gravity/drag consistency, shared by Fly and
+            // Spider-style checks so the same motion trace is not scored twice.
+            double predictedVertical = (state.lastVerticalDelta - GRAVITY) * AIR_DRAG;
+            double gravityError = Math.abs(dy - predictedVertical);
+            boolean unsupportedHover = state.airTicks >= 5
+                    && dy >= -0.02D && dy <= 0.025D
+                    && gravityError >= 0.065D;
+            boolean unsupportedAscent = state.airTicks >= 5
+                    && dy > 0.08D && state.lastVerticalDelta > 0.08D
+                    && gravityError >= 0.065D;
+            boolean verticalOutlier = unsupportedHover || unsupportedAscent;
+
+            state.flySamples = verticalOutlier
+                    ? Math.min(32, state.flySamples + 1)
+                    : Math.max(0, state.flySamples - 1);
+
+            if (state.flySamples >= REQUIRED_FLY_SAMPLES
+                    && System.nanoTime() - state.lastFlyReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
+                state.lastFlyReport = System.nanoTime();
+                flyReport = true;
+                flyEvidence = String.format(Locale.ROOT,
+                        "vertical-model residual=%.3f; dy=%.3f; predicted=%.3f; air-ticks=%d; samples=%d",
+                        gravityError, dy, predictedVertical, state.airTicks, state.flySamples);
+                state.flySamples = 0;
+            }
+
+            boolean unsupportedWallAscent = player.horizontalCollision
+                    && !player.isClimbing()
+                    && dy >= 0.12D && dy <= 0.75D
+                    && gravityError >= 0.055D;
+            state.wallSamples = unsupportedWallAscent
+                    ? Math.min(32, state.wallSamples + 1)
+                    : Math.max(0, state.wallSamples - 1);
+
+            if (state.wallSamples >= REQUIRED_WALL_SAMPLES
+                    && System.nanoTime() - state.lastWallReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
+                state.lastWallReport = System.nanoTime();
+                wallReport = true;
+                wallEvidence = String.format(Locale.ROOT,
+                        "wall-contact ascent; dy=%.3f; gravity-residual=%.3f; samples=%d",
+                        dy, gravityError, state.wallSamples);
+                state.wallSamples = 0;
+            }
+
+            state.lastHorizontalSpeed = horizontalDistance;
+            state.lastVerticalDelta = dy;
+            state.lastPosition = position;
+            state.lastWorld = world;
+        }
+
+        if (speedReport) submit(player, "Physics_Speed", speedEvidence);
+        if (flyReport) submit(player, "Physics_Fly", flyEvidence);
+        if (wallReport) submit(player, "Physics_Spider", wallEvidence);
+    }
+
+    private static boolean movementEligible(ServerPlayerEntity player) {
+        return BaranConfig.isEnabled()
+                && player.isAlive()
+                && !player.isCreative()
+                && !player.isSpectator()
+                && !player.getAbilities().allowFlying
+                && !player.isGliding()
+                && !player.isSwimming()
+                && !player.isTouchingWater()
+                && !player.isClimbing()
+                && !player.hasVehicle()
+                && !player.isSleeping()
+                && !player.hasStatusEffect(StatusEffects.LEVITATION)
+                && !player.hasStatusEffect(StatusEffects.SLOW_FALLING)
+                && !player.hasStatusEffect(StatusEffects.DOLPHINS_GRACE);
+    }
+
+    private static boolean eligible(ServerPlayerEntity player) {
+        return player != null && player.isAlive() && !player.isCreative()
+                && !player.isSpectator() && !player.hasVehicle() && !player.isSleeping();
+    }
+
+    private static Classification classify(String source) {
+        String name = source.toLowerCase(Locale.ROOT);
+        if (name.contains("badpacket") || name.contains("packetsequence")
+                || name.contains("invalidpacket") || name.contains("protocol")) {
+            return new Classification(Domain.PROTOCOL, "packet-sequence", 1.20D);
+        }
+
+        if (name.contains("reach")) {
+            return new Classification(name.contains("block") ? Domain.INTERACTION : Domain.COMBAT,
+                    name.contains("block") ? "block-range" : "entity-range", 1.20D);
+        }
+        if (name.contains("scaffold") || name.contains("fastplace") || name.contains("tower")) {
+            return new Classification(Domain.INTERACTION, "placement-sequence", 1.15D);
+        }
+        if (name.contains("fastbreak") || name.contains("nuker") || name.contains("xray")) {
+            return new Classification(Domain.WORLD, "world-interaction", 1.15D);
+        }
+        if (name.contains("autoclicker") || name.contains("fastclick") || name.contains("click")) {
+            return new Classification(Domain.COMBAT, "attack-cadence", 1.30D);
+        }
+        if (name.contains("killaura") || name.contains("aim") || name.contains("rotation")
+                || name.contains("targetlock") || name.contains("hitangle")) {
+            return new Classification(Domain.COMBAT, "aim-target-tracking", 1.35D);
+        }
+        if (name.contains("velocity") || name.contains("knockback")) {
+            return new Classification(Domain.COMBAT, "velocity-response", 1.15D);
+        }
+        if (name.contains("fly") || name.contains("spider") || name.contains("speed")
+                || name.contains("simulation") || name.contains("timer")
+                || name.contains("noslow") || name.contains("elytra")
+                || name.contains("movement") || name.contains("physics")) {
+            String family;
+            if (name.contains("fly") || name.contains("vertical")) family = "vertical-physics";
+            else if (name.contains("spider") || name.contains("wall")) family = "wall-collision";
+            else if (name.contains("timer")) family = "movement-timing";
+            else if (name.contains("noslow")) family = "slowdown-physics";
+            else if (name.contains("elytra") || name.contains("glide")) family = "glide-physics";
+            else if (name.contains("speed") || name.contains("friction") || name.contains("horizontal")) family = "horizontal-friction";
+            else family = "movement-simulation";
+            double weight = name.startsWith("grim_") ? 1.45D : 1.15D;
+            return new Classification(Domain.MOVEMENT, family, weight);
+        }
+
+        return null;
+    }
+
+    private static Evaluation evaluate(Domain domain, ArrayDeque<Observation> history) {
+        Set<String> families = new HashSet<>();
+        Set<String> sources = new HashSet<>();
+        Map<String, Integer> repeats = new java.util.HashMap<>();
+        double score = 0.0D;
+        for (Observation observation : history) {
+            families.add(observation.family);
+            sources.add(observation.source);
+            repeats.merge(observation.source, 1, Integer::sum);
+            score += observation.weight;
+        }
+        int maxRepeats = repeats.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        int requiredFamilies;
+        double threshold;
+        int repeatedThreshold;
+        switch (domain) {
+            case MOVEMENT -> {
+                requiredFamilies = 2;
+                threshold = 2.35D;
+                repeatedThreshold = 3;
+            }
+            case COMBAT -> {
+                requiredFamilies = 2;
+                threshold = 2.45D;
+                repeatedThreshold = 3;
+            }
+            case INTERACTION -> {
+                requiredFamilies = 2;
+                threshold = 2.10D;
+                repeatedThreshold = 2;
+            }
+            case PROTOCOL -> {
+                requiredFamilies = 2;
+                threshold = 2.35D;
+                repeatedThreshold = 3;
+            }
+            case WORLD -> {
+                requiredFamilies = 2;
+                threshold = 2.20D;
+                repeatedThreshold = 3;
+            }
+            default -> throw new IllegalStateException("Unknown detection domain " + domain);
+        }
+
+        boolean independentAgreement = families.size() >= requiredFamilies && score >= threshold;
+        boolean sustainedSingleSource = maxRepeats >= repeatedThreshold && score >= threshold + 0.95D;
+        return new Evaluation(independentAgreement || sustainedSingleSource,
+                score, families.size(), sources, history);
+    }
+
+    private static void trim(ArrayDeque<Observation> history, long now) {
+        while (!history.isEmpty() && now - history.peekFirst().time > EVIDENCE_WINDOW_NANOS) {
+            history.removeFirst();
+        }
+    }
+
+    private static String normalize(String source) {
+        if (source == null || source.isBlank()) return "Unknown";
+        return source.replaceAll("[^A-Za-z0-9_-]", "_");
+    }
+
+    private static String clean(String value) {
+        if (value == null) return "";
+        String clean = value.replace((char) 10, ' ').replace((char) 13, ' ').replace('|', '/').trim();
+        return clean.length() > 150 ? clean.substring(0, 147) + "..." : clean;
+    }
+
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static final class PlayerState {
+        private final EnumMap<Domain, ArrayDeque<Observation>> history = new EnumMap<>(Domain.class);
+        private final EnumMap<Domain, Long> lastDomainEmission = new EnumMap<>(Domain.class);
+        private final Map<String, Long> lastSourceTimes = new ConcurrentHashMap<>();
+        private final ArrayDeque<Observation> entityReachSamples = new ArrayDeque<>();
+
+        private ServerWorld lastWorld;
+        private Vec3d lastPosition;
+        private double lastHorizontalSpeed;
+        private double lastVerticalDelta;
+        private int airTicks;
+        private int groundedTicks;
+        private int flySamples;
+        private int wallSamples;
+        private int speedSamples;
+        private long lastFlyReport;
+        private long lastWallReport;
+        private long lastSpeedReport;
+        private long lastEntityReachReport;
+
+        private PlayerState() {
+            for (Domain domain : Domain.values()) {
+                history.put(domain, new ArrayDeque<>());
+                lastDomainEmission.put(domain, 0L);
+            }
+        }
+
+        private void resetMotion(Vec3d position, ServerWorld world) {
+            lastPosition = position;
+            lastWorld = world;
+            lastHorizontalSpeed = 0.0D;
+            lastVerticalDelta = 0.0D;
+            airTicks = 0;
+            groundedTicks = 0;
+            flySamples = 0;
+            wallSamples = 0;
+            speedSamples = 0;
+        }
+    }
+
+    private enum Domain {
+        MOVEMENT("Unified_Movement"),
+        COMBAT("Unified_Combat"),
+        INTERACTION("Unified_Interaction"),
+        PROTOCOL("Unified_Protocol"),
+        WORLD("Unified_World");
+
+        private final String storageKey;
+        Domain(String storageKey) { this.storageKey = storageKey; }
+    }
+
+    private record Classification(Domain domain, String family, double weight) {}
+    private record Observation(long time, String source, String family, double weight, String details) {}
+
+    private record Evaluation(boolean confirmed, double score, int familyCount,
+                              Set<String> sources, ArrayDeque<Observation> observations) {
+        private String describe(Domain domain) {
+            StringBuilder details = new StringBuilder("unified=")
+                    .append(domain.name().toLowerCase(Locale.ROOT))
+                    .append("; score=").append(String.format(Locale.ROOT, "%.2f", score))
+                    .append("; families=").append(familyCount)
+                    .append("; sources=").append(String.join(",", sources))
+                    .append("; evidence=");
+            int appended = 0;
+            for (Observation observation : observations) {
+                if (observation.details.isBlank()) continue;
+                if (appended++ > 0) details.append(" / ");
+                details.append(observation.source).append(": ").append(observation.details);
+                if (details.length() > 360) break;
+            }
+            return details.toString();
+        }
+    }
+}
