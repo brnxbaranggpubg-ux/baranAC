@@ -171,3 +171,11 @@ The World domain now receives two native X-ray-related evidence sources:
 Neither provider bans or kicks. Both enter PlayerViolationService.flag and the existing UnifiedDetectionEngine path. The default antixray.detector.enabled=true setting controls evidence collection; disabling it does not disable chunk obfuscation or the server-side hidden-ore break prevention.
 
 The hidden-ore prevention is intentionally restricted to ores that BaranAC is already obfuscating. It does not block ordinary mining of exposed ores, containers, beds, or unrelated blocks. Its ray tests use the server's block outline and interaction-range allowance; runtime tuning still requires legitimate mining and latency tests.
+
+## Alpha.31 — chunk serialization error isolation
+
+The block-state palette interceptor now treats the entire sanitize-and-write sequence as a guarded operation. If `AntiXrayPacketContext.sanitize` or the masked palette writer throws a RuntimeException, BaranAC restores the `PacketByteBuf.writerIndex`, logs a rate-limited stack trace, increments the fallback counter and writes the untouched source palette. A failure from the vanilla source-palette write itself is allowed to propagate rather than being hidden or retried indefinitely.
+
+The `ChunkData.writeSections` wrapper uses MixinExtras `@WrapMethod` to establish the current chunk context and always calls `AntiXrayPacketContext.end()` from `finally`. This prevents a thrown chunk-section write from leaving a stale ThreadLocal reference that could be observed by a later section serialization on the same thread.
+
+This is a packet-availability fallback: if the Anti-Xray transform throws, the affected block-state palette is sent unchanged. The fallback prioritizes successful vanilla serialization over obfuscation for that section and records the event for diagnosis.
