@@ -1,52 +1,74 @@
-# Source review and integration scope
+# Uploaded source review and unified engine scope
 
-## Consolidated combat signals
+## Decision
 
-The existing `CombatRateCheck` and `ServerPlayNetworkHandlerMixin` were strengthened in-place; no additional check module or Java class was added.
+The alpha.26 design replaces separate final check/alert modules with one `UnifiedDetectionEngine`. Each detector is a signal provider. Only the unified engine may turn evidence into a stored BaranAC violation, staff alert or configured automatic-ban count.
 
-The implementation combines conservative, server-observable evidence families inspired by the uploaded material:
-- Rotation history: wrapped yaw/pitch deltas, repeated-value ratios, entropy and acceleration distribution (Matrix, Vulcan, Spartan, Axyron and MLSAC rotation-analysis concepts).
-- Target tracking: look-to-target angular error across a rolling combat window, rather than judging a single attack orientation (BloodAC and Spartan tracking concepts).
-- Attack cadence: interval mean/variance and repeated timing distribution over a sufficiently large sample, kept separate from KillAura evidence (Vulcan and BloodAC concepts).
-- Packet/target sequence: target changes relative to intervening look packets and attack history, instead of treating one multi-target hit as proof (Matrix and Vulcan concepts).
-- Evidence fusion: decaying CUSUM-style score and distinct-family confirmation before a KillAura staff-review signal (Matrix combined-check and BloodAC evidence-accumulation concepts).
+The engine groups provider observations by five domains: Movement, Combat, Interaction, Protocol and World. A rolling evidence window, per-source cooldown and domain-specific score/family requirements prevent one noisy provider from dominating the output.
 
-No single feature is enough to flag KillAura. The detector only creates review signals; it does not cancel hits, setback, or ban players. Automatic bans remain opt-in in the existing configuration.
+## What was learned from the uploaded projects
 
-## Uploaded archives reviewed
-
-- **VulcanSRC.zip**: Bukkit/Paper + PacketEvents. Relevant themes include KillAura post-movement timing, target switches, attack cadence and rotation tracking. Source is platform-specific and its supplied archive has no clear redistribution license.
-- **Matrix Deobf**: Paper/Bukkit + ProtocolLib. Relevant themes include combat packet sequences, target/rotation analysis, target switching, strafe/critical-state context and combined-check logic. Deobfuscated class material; no clear redistribution license.
-- **Spartan source**: Bukkit/Spigot. Relevant themes include attack-relative look direction, rotation statistics, entropy, sensitivity-aware step analysis and target tracking. No redistribution license was included.
-- **BloodAC**: Paper API. Relevant themes include target-error windows, input/rotation features, line-of-sight/reach gating, sample-quality filters and decaying evidence. Its archive's training data is not treated as a production model: it is small and label-imbalanced, and no trained deployable weight set was supplied.
-- **AxyronAC archive**: Bukkit/Paper/Folia-style source with duplicate-look/modulo-rotation, reach/interaction and exploit checks. The RAR was extracted and the source inventory reviewed. No source was copied.
-- **MLSAC-2.1.14-java21.jar**: compiled Paper binary rather than source. Class inventory shows rotation-GCD, sensitivity-estimation, attack-history and combat-probe families; it was not decompiled or repackaged.
-- **LightSirius.rar**: extracted Paper plugin source contains a NoWeb check only; it is redundant with existing movement/fluid checks and was not copied.
-- **Ocean_project.rar**: extracted Paper administration/freeze/screenshare project, not an anti-cheat engine; excluded from BaranAC.
-- **Dimasik-source-combined.zip**: client-side combat/aim modules and a client model asset, not a server-side anti-cheat. It was excluded from the detector integration.
+- **VulcanSRC.zip**: Bukkit/Paper + PacketEvents. Useful themes include horizontal friction, movement exemptions, timer context, attack timing, target switches and packet history.
+- **Matrix Deobf**: Paper/Bukkit + ProtocolLib. Useful themes include multi-check movement prediction, combat packet sequence, target/rotation history, target switching, strafe/critical-state context and scaffold logic.
+- **Spartan AntiCheat source**: Bukkit/Spigot. Useful themes include attack-relative look direction, rotation statistics, entropy, sensitivity-aware step analysis, reach and target tracking.
+- **BloodAC**: Paper API. Useful themes include target-error windows, input/rotation features, line-of-sight/reach gating, sample-quality filters and decaying evidence windows. Its supplied training data is not treated as production model weights.
+- **AxyronAC archive**: Bukkit/Paper/Folia-style source. Useful themes include duplicate-look/modulo-rotation analysis, reach/interaction, 1.21.4 block-effect context and movement prediction.
+- **LightSirius.rar**: extracted Paper plugin source contains NoWeb only; it is a candidate movement context, but no second packet or movement module is loaded.
+- **Ocean_project.rar**: administration/freeze/screenshare tooling, not a detection engine; excluded.
+- **Dimasik-source-combined.zip**: client-side combat/aim module, not a server-side detector; excluded from runtime.
 
 ## Compatibility and licensing boundary
 
-The supplied source projects are primarily Bukkit/Paper/Spigot/PacketEvents/ProtocolLib based and are not directly compatible with a Minecraft 1.21.4 Fabric server. Their code was not copied wholesale. The implementation in BaranAC is an independent Fabric-side fusion of general defensive signal categories; third-party source files and model assets are not bundled.
+The uploaded anti-cheats are mainly Bukkit/Paper/Spigot/PacketEvents/ProtocolLib projects. Their APIs cannot be loaded directly into a 1.21.4 Fabric server mod. Some source archives are deobfuscated or lack a clear redistribution license. Their code, model assets and binaries were not repackaged wholesale. The alpha.26 calculations are independently implemented against Fabric/Minecraft server APIs.
 
-## Existing server engines
+## Unified provider architecture
 
-- GrimAC remains the sole external movement/simulation engine.
-- BaranAC-native Fabric callbacks provide supplementary BlockReach and Scaffold review signals; existing combat telemetry provides KillAura/AutoClicker evidence.
-- PandaAC's full JAR was removed to avoid a second packet/movement Mixin stack. Its reach, wall-hit and hit-angle categories were reimplemented as independent Fabric-side review logic rather than repackaging the engine.
-- Uploaded Bukkit/Paper/PacketEvents/ProtocolLib projects are used only as design references. Their source and third-party assets are not copied.
+| Provider / model | Observations sent to UnifiedDetectionEngine | Final domain |
+|---|---|---|
+| GrimAC bridge | Simulation, Speed, Timer, NoSlow, Elytra and other successful check alerts | Movement (or mapped domain) |
+| Unified world-tick physics sampler | vertical gravity/drag, sustained wall ascent, horizontal friction/carry + movement envelope | Movement |
+| CombatRateCheck | yaw/pitch entropy/repeats, target angular error, attack cadence, target-switch/look sequence, repeated high-angle hits | Combat |
+| Accepted attack hook | target hitbox nearest-point range samples | Combat |
+| WorldInteractionCheck | block reach and moving-placement/view geometry | Interaction |
 
+All these providers call `PlayerViolationService.flag`, which only submits evidence. `PlayerViolationService.recordUnifiedFlag` is the sole persistence/alert/punishment path and is called only after the unified engine confirms a domain-level result.
 
-## External catalogue screening
+## Shared evidence policy
 
-A listing/specification-level review of 26 current Modrinth/GitHub projects is documented in [AC_AUDIT_2026-12-08.md](AC_AUDIT_2026-12-08.md). That review distinguishes Fabric server-side candidates from client-and-server mod-integrity tools and Bukkit/Paper plugins. It does not claim 200 projects were installed or source-audited. Only the pinned and hash-verified GrimAC artifact remains nested in the 1.21.4 Fabric distribution. Native BaranAC callbacks cover the selected interaction-review gaps.
+- 18-second evidence window.
+- 900 ms per-source ingestion cooldown.
+- 12-second cooldown per emitted domain.
+- Domain-specific evidence thresholds; either independent-family agreement or sustained repeated observations.
+- Same-family signals do not count as separate evidence families.
+- Unified counters use `Unified_*` keys only. Legacy alpha.25 counters stay available for historical display but do not influence the new automatic-ban threshold.
+- Automatic ban defaults off.
 
+## Movement calculations
 
-## BaranAC alpha.25 engine selection
+1. **Horizontal friction/carry:** observed displacement compared with predicted carry from surface slipperiness, ground/air drag and player movement speed.
+2. **Absolute movement envelope:** a second independent bound on movement distance with special-surface tolerance.
+3. **Vertical physics:** observed vertical delta compared with `(previousDeltaY - 0.08) * 0.98`.
+4. **Wall contact:** repeated vertical ascent while horizontally colliding, excluding climbable blocks and special movement states.
 
-- **Movement prediction / Timer / Elytra / NoSlow / Speed:** GrimAC remains the primary engine.
-- **KillAura / AutoClicker:** BaranAC's server-processed attack and multi-signal review pipeline is retained; source concepts include Matrix/Vulcan/Spartan/BloodAC target, rotation and cadence histories.
-- **Reach / hit angle / wall context:** BaranAC records conservative server-side review evidence. PandaAC is not packaged because its additional packet and Mixin handlers increase overlap with GrimAC and BaranAC.
-- **Scaffold / block reach:** native Fabric block-use callback checks are review-only; no packet-level interception was added.
-- **Fly / Spider / Anti-Xray:** existing BaranAC-native modules retained.
-- **NoWeb:** LightSirius was redundant with movement/fluid context and was not added. Ocean is an administration tool, not a detector.
+Horizontal speed requires the carry and absolute envelope to disagree together across repeated samples. Vertical and wall checks also need sustained history. Large teleports/corrections reset the prediction state.
+
+This is not a verbatim port of Grim, Vulcan or Axyron and does not model every custom modded collision, piston/explosion, vehicle or block behavior. It remains a conservative staff-review sensor pending live testing.
+
+## Combat calculations
+
+CombatRateCheck is a sensor feeding the shared bus. It considers rotation distributions/entropy/acceleration, target angular-error history, attack timing regularity, target changes relative to look packets and repeated high-angle hit evidence. AutoClicker is distinct from KillAura. The accepted-attack hook measures nearest distance to the server-side target hitbox and submits repeated out-of-envelope attacks as entity-range evidence.
+
+## Interaction calculations
+
+BlockReach and Scaffold use Fabric server-side block-use context. They submit repeated range or placement-geometry observations. They do not cancel player actions, roll back blocks or create their own final punishment.
+
+## Excluded duplicate runtime engines
+
+- **PandaAC**: no longer included as a nested runtime JAR. Its packet/movement Mixin surface would add another layer of packet processing; useful reach/wall-hit/hit-angle categories are covered by native observations.
+- **LightSirius NoWeb**: not loaded as a separate engine; the unified movement provider handles movement context and a dedicated fluid-contact family can receive signals when supported.
+- **Ocean**: administration tooling, not a detector.
+- Client-only modules and non-Fabric plugins are not installed on the server.
+
+## Test requirements
+
+CI compilation and archive validation establish build integrity, not detection accuracy. Dedicated-server tests remain necessary for vanilla sprint/jump, status effects, ice/slime/honey, collision, knockback, piston/explosion motion, Elytra, water, climbing, high ping, legitimate PvP, reach and placement patterns, chunk streaming and MSPT.
