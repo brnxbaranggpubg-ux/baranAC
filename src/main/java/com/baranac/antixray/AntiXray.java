@@ -1,33 +1,58 @@
 package com.baranac.antixray;
 
+import com.baranac.checks.XrayMiningCheck;
 import com.baranac.config.BaranConfig;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.ShulkerBoxBlock;
+import net.minecraft.block.ShapeContext;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.WorldChunk;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
+/**
+ * Server-side Anti-Xray packet obfuscation and hidden-ore interaction guard.
+ *
+ * Chunk palettes are only rewritten when the replacement has the exact same
+ * encoded size as vanilla's palette. The mining guard uses server-side outline
+ * raycasts and only applies to fully-obfuscated ore blocks.
+ */
 public final class AntiXray {
+    private static final Logger LOGGER = LoggerFactory.getLogger("BaranAC/AntiXray");
+    private static final AtomicLong CHUNK_PALETTE_FALLBACKS = new AtomicLong();
+    private static final AtomicLong LAST_FALLBACK_LOG_NANOS = new AtomicLong();
+    private static final long FALLBACK_LOG_INTERVAL_NANOS = 30_000_000_000L;
+
     // Used only for single-block resync packets; chunk palettes use an existing local state.
     public static final BlockState MASK_STATE = Blocks.STONE.getDefaultState();
 
     private AntiXray() {}
 
     public static void register() {
+        PlayerBlockBreakEvents.BEFORE.register(AntiXray::beforeBlockBreak);
+        PlayerBlockBreakEvents.CANCELED.register(AntiXray::resyncCanceledBlockBreak);
         PlayerBlockBreakEvents.AFTER.register(AntiXray::afterBlockBreak);
     }
 
@@ -48,7 +73,9 @@ public final class AntiXray {
                 || state.isOf(Blocks.DIAMOND_ORE) || state.isOf(Blocks.DEEPSLATE_DIAMOND_ORE)
                 || state.isOf(Blocks.EMERALD_ORE) || state.isOf(Blocks.DEEPSLATE_EMERALD_ORE)
                 || state.isOf(Blocks.NETHER_GOLD_ORE) || state.isOf(Blocks.NETHER_QUARTZ_ORE)
-                || state.isOf(Blocks.ANCIENT_DEBRIS);
+                || state.isOf(Blocks.ANCIENT_DEBRIS)
+                || state.isOf(Blocks.RAW_IRON_BLOCK) || state.isOf(Blocks.RAW_COPPER_BLOCK)
+                || state.isOf(Blocks.RAW_GOLD_BLOCK) || state.isOf(Blocks.GILDED_BLACKSTONE);
     }
 
     public static boolean isContainer(BlockState state) {
@@ -60,12 +87,120 @@ public final class AntiXray {
         if (!isEnabledTarget(state)) return false;
         for (Direction direction : Direction.values()) {
             BlockPos neighborPos = pos.offset(direction);
-            if ((neighborPos.getX() >> 4) != (sourceChunk.getStartX() >> 4)
-                    || (neighborPos.getZ() >> 4) != (sourceChunk.getStartZ() >> 4)) return false;
+            int neighborChunkX = neighborPos.getX() >> 4;
+            int neighborChunkZ = neighborPos.getZ() >> 4;
+            if ((neighborChunkX != (sourceChunk.getStartX() >> 4)
+                    || neighborChunkZ != (sourceChunk.getStartZ() >> 4))
+                    && !world.isChunkLoaded(neighborPos)) {
+                // Do not load a neighbouring chunk while serializing a packet.
+                // If it is not already loaded, leave the boundary target visible.
+                return false;
+            }
             BlockState neighbor = world.getBlockState(neighborPos);
             if (!neighbor.isOpaqueFullCube() && !isEnabledTarget(neighbor)) return false;
         }
         return true;
+    }
+
+    /**
+     * Prevents freecam/through-wall clients from mining an ore whose block state
+     * is deliberately hidden in this player's chunk data. A single valid ray to
+     * any sampled point on the ore outline is enough to allow the break.
+     */
+    private static boolean beforeBlockBreak(
+            World world, net.minecraft.entity.player.PlayerEntity player, BlockPos pos,
+            BlockState state, BlockEntity blockEntity) {
+        if (!(world instanceof ServerWorld serverWorld)
+                || !(player instanceof ServerPlayerEntity serverPlayer)
+                || !BaranConfig.isEnabled() || !BaranConfig.isAntiXrayEnabled()
+                || !BaranConfig.isAntiXrayOresEnabled()
+                || player.isCreative() || player.isSpectator()
+                || !isOre(state)) {
+            return true;
+        }
+
+        if (!shouldObfuscate(serverWorld, pos, state, new ChunkPos(pos))) return true;
+        if (hasServerLineOfSight(serverWorld, serverPlayer, pos, state)) return true;
+
+        if (BaranConfig.isAntiXrayDetectionEnabled()) {
+            XrayMiningCheck.recordOccludedAttempt(serverPlayer, pos, state);
+        }
+        return false;
+    }
+
+    private static boolean hasServerLineOfSight(
+            ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState state) {
+        Vec3d eye = player.getEyePos();
+        VoxelShape outline = state.getOutlineShape(world, pos, ShapeContext.of(player));
+        if (outline.isEmpty()) return true;
+
+        Box localBounds = outline.getBoundingBox();
+        double minX = pos.getX() + localBounds.minX;
+        double minY = pos.getY() + localBounds.minY;
+        double minZ = pos.getZ() + localBounds.minZ;
+        double maxX = pos.getX() + localBounds.maxX;
+        double maxY = pos.getY() + localBounds.maxY;
+        double maxZ = pos.getZ() + localBounds.maxZ;
+
+        double nearestX = clamp(eye.x, minX, maxX);
+        double nearestY = clamp(eye.y, minY, maxY);
+        double nearestZ = clamp(eye.z, minZ, maxZ);
+        double reach = player.getBlockInteractionRange() + 0.35D;
+        double distanceSquared = eye.squaredDistanceTo(new Vec3d(nearestX, nearestY, nearestZ));
+        if (distanceSquared > reach * reach) return false;
+
+        double insetX = Math.min(0.05D, Math.max(0.0D, (maxX - minX) / 4.0D));
+        double insetY = Math.min(0.05D, Math.max(0.0D, (maxY - minY) / 4.0D));
+        double insetZ = Math.min(0.05D, Math.max(0.0D, (maxZ - minZ) / 4.0D));
+        minX += insetX;
+        maxX -= insetX;
+        minY += insetY;
+        maxY -= insetY;
+        minZ += insetZ;
+        maxZ -= insetZ;
+
+        double midX = (minX + maxX) * 0.5D;
+        double midY = (minY + maxY) * 0.5D;
+        double midZ = (minZ + maxZ) * 0.5D;
+        Vec3d[] samplePoints = {
+                new Vec3d(midX, midY, midZ),
+                new Vec3d(minX, minY, minZ),
+                new Vec3d(maxX, minY, minZ),
+                new Vec3d(minX, maxY, minZ),
+                new Vec3d(minX, minY, maxZ),
+                new Vec3d(maxX, maxY, minZ),
+                new Vec3d(maxX, minY, maxZ),
+                new Vec3d(minX, maxY, maxZ),
+                new Vec3d(maxX, maxY, maxZ)
+        };
+
+        for (Vec3d point : samplePoints) {
+            BlockHitResult hit = world.raycast(new RaycastContext(
+                    eye, point, RaycastContext.ShapeType.OUTLINE,
+                    RaycastContext.FluidHandling.NONE, player));
+            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void resyncCanceledBlockBreak(
+            World world, net.minecraft.entity.player.PlayerEntity player, BlockPos pos,
+            BlockState state, BlockEntity blockEntity) {
+        if (!(world instanceof ServerWorld serverWorld)
+                || !(player instanceof ServerPlayerEntity serverPlayer)
+                || !isEnabledTarget(state)) return;
+
+        boolean hidden = shouldObfuscate(serverWorld, pos, state, new ChunkPos(pos));
+        BlockState clientState = hidden ? MASK_STATE : serverWorld.getBlockState(pos);
+        serverPlayer.networkHandler.sendPacket(new BlockUpdateS2CPacket(pos, clientState));
+        if (!hidden) {
+            BlockEntity current = serverWorld.getBlockEntity(pos);
+            if (current != null) {
+                serverPlayer.networkHandler.sendPacket(BlockEntityUpdateS2CPacket.create(current));
+            }
+        }
     }
 
     public static PalettedContainer<BlockState> sanitize(
@@ -79,17 +214,10 @@ public final class AntiXray {
         World world = chunk.getWorld();
 
         /*
-         * ChunkData allocates its sections buffer from the ORIGINAL section
-         * packet sizes before ChunkSection.toPacket invokes our redirect.
-         * Replacing a rare state with a new STONE entry can cross a local
-         * palette bit-width boundary (for example 4 -> 5 bits per block),
-         * making the sanitized palette larger than the buffer reserved by
-         * vanilla. That is the cause of the alpha.27 writerIndex/maxCapacity
-         * crash when a chunk section is serialized.
-         *
-         * Pick an opaque, non-target state already present in this section.
-         * Setting blocks to an existing palette value preserves the palette
-         * width and therefore the serialized byte size.
+         * ChunkData reserves section bytes from the original palette sizes.
+         * Use only a block state already present in this section and preserve
+         * exact encoded size. If either condition cannot be met, fail open to
+         * the original palette instead of risking malformed chunk data.
          */
         BlockState maskState = chooseExistingMaskState(original);
         if (maskState == null) return original;
@@ -110,20 +238,13 @@ public final class AntiXray {
             }
         }
 
-        // The serialized section layout must remain byte-for-byte the same
-        // length as vanilla reserved from the original palette. Fall back on
-        // either growth or shrinkage so following section data cannot shift.
-        if (masked.getPacketSize() != originalPacketSize) {
-            return original;
-        }
+        if (masked.getPacketSize() != originalPacketSize) return original;
         return masked;
     }
 
     /**
-     * Selects a mask value already represented in the source palette. The
-     * most common opaque non-target state creates the least visible change.
-     * Returning null is fail-safe: the section is left untouched rather than
-     * expanding its palette or risking another chunk serialization failure.
+     * Chooses the most common opaque, non-target state already present in this
+     * section. No new local-palette value is introduced by this selection.
      */
     private static BlockState chooseExistingMaskState(PalettedContainer<BlockState> original) {
         Map<BlockState, Integer> counts = new HashMap<>();
@@ -167,5 +288,24 @@ public final class AntiXray {
                 serverPlayer.networkHandler.sendPacket(BlockEntityUpdateS2CPacket.create(blockEntity));
             }
         }
+    }
+
+    public static void recordChunkPaletteFallback(RuntimeException failure) {
+        long count = CHUNK_PALETTE_FALLBACKS.incrementAndGet();
+        long now = System.nanoTime();
+        long previous = LAST_FALLBACK_LOG_NANOS.get();
+        if (now - previous >= FALLBACK_LOG_INTERVAL_NANOS
+                && LAST_FALLBACK_LOG_NANOS.compareAndSet(previous, now)) {
+            LOGGER.warn("Anti-Xray palette rewrite failed; original palette was restored. fallbackCount={}, cause={}",
+                    count, failure.toString());
+        }
+    }
+
+    public static long getChunkPaletteFallbackCount() {
+        return CHUNK_PALETTE_FALLBACKS.get();
+    }
+
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 }

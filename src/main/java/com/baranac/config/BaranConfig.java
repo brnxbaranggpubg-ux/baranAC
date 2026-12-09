@@ -19,6 +19,7 @@ public final class BaranConfig {
     private static volatile boolean antiXrayOresEnabled = true;
     private static volatile boolean antiXrayContainersEnabled = true;
     private static volatile boolean antiXrayBedsEnabled = true;
+    private static volatile boolean antiXrayDetectionEnabled = true;
     private static volatile boolean blockReachCheckEnabled = true;
     private static volatile boolean scaffoldCheckEnabled = true;
     private static volatile boolean fastPlaceCheckEnabled = true;
@@ -39,6 +40,7 @@ public final class BaranConfig {
             p.setProperty("antixray.ores", "true");
             p.setProperty("antixray.containers", "true");
             p.setProperty("antixray.beds", "true");
+            p.setProperty("antixray.detector.enabled", "true");
             p.setProperty("checks.block-reach.enabled", "true");
             p.setProperty("checks.scaffold.enabled", "true");
             p.setProperty("checks.fast-place.enabled", "true");
@@ -57,6 +59,7 @@ public final class BaranConfig {
         antiXrayOresEnabled = Boolean.parseBoolean(p.getProperty("antixray.ores", "true"));
         antiXrayContainersEnabled = Boolean.parseBoolean(p.getProperty("antixray.containers", "true"));
         antiXrayBedsEnabled = Boolean.parseBoolean(p.getProperty("antixray.beds", "true"));
+        antiXrayDetectionEnabled = Boolean.parseBoolean(p.getProperty("antixray.detector.enabled", "true"));
         blockReachCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.block-reach.enabled", "true"));
         scaffoldCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.scaffold.enabled", "true"));
         fastPlaceCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.fast-place.enabled", "true"));
@@ -89,10 +92,14 @@ public final class BaranConfig {
     public static void setAntiXrayEnabled(boolean value) throws IOException {
         update("antixray.enabled", Boolean.toString(value));
     }
+    public static void setAntiXrayDetectionEnabled(boolean value) throws IOException {
+        update("antixray.detector.enabled", Boolean.toString(value));
+    }
     public static boolean isAntiXrayEnabled() { return antiXrayEnabled; }
     public static boolean isAntiXrayOresEnabled() { return antiXrayOresEnabled; }
     public static boolean isAntiXrayContainersEnabled() { return antiXrayContainersEnabled; }
     public static boolean isAntiXrayBedsEnabled() { return antiXrayBedsEnabled; }
+    public static boolean isAntiXrayDetectionEnabled() { return antiXrayDetectionEnabled; }
     public static boolean isBlockReachCheckEnabled() { return blockReachCheckEnabled; }
     public static boolean isScaffoldCheckEnabled() { return scaffoldCheckEnabled; }
     public static boolean isFastPlaceCheckEnabled() { return fastPlaceCheckEnabled; }
