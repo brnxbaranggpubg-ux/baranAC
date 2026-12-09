@@ -137,7 +137,10 @@ public final class PlayerViolationService {
         int result = 0;
         String prefix = "player." + id + ".";
         for (String key : DATA.stringPropertyNames()) {
-            if (key.startsWith(prefix) && !key.endsWith(".name")) result += parse(DATA.getProperty(key, "0"));
+            if (key.startsWith(prefix)
+                    && key.substring(prefix.length()).startsWith("Unified_")) {
+                result += parse(DATA.getProperty(key, "0"));
+            }
         }
         return result;
     }
@@ -147,7 +150,8 @@ public final class PlayerViolationService {
         String prefix = "player." + id + ".";
         List<String> signals = new ArrayList<>();
         for (String key : DATA.stringPropertyNames()) {
-            if (key.startsWith(prefix) && !key.endsWith(".name")) {
+            if (key.startsWith(prefix)
+                    && key.substring(prefix.length()).startsWith("Unified_")) {
                 signals.add(key.substring(prefix.length()) + "=" + parse(DATA.getProperty(key, "0")) + "X");
             }
         }
