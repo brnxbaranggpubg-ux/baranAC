@@ -1,5 +1,6 @@
 package com.baranac.command;
 
+import com.baranac.antixray.AntiXray;
 import com.baranac.checks.BanService;
 import com.baranac.checks.PlayerViolationService;
 import com.baranac.checks.UnifiedDetectionEngine;
@@ -36,7 +37,9 @@ public final class BaranCommands {
                                             + " | Speed/Simulation + NoSlow=" + (grimMeta && grimRuntime)
                                             + " | UnifiedEngine=" + UnifiedDetectionEngine.status()
                                             + " | AutoBan=" + BaranConfig.isAutoBanEnabled()
-                                            + " | AntiXray=" + (BaranConfig.isEnabled() && BaranConfig.isAntiXrayEnabled())), false);
+                                            + " | AntiXray=" + (BaranConfig.isEnabled() && BaranConfig.isAntiXrayEnabled())
+                                            + " | XrayDetector=" + BaranConfig.isAntiXrayDetectionEnabled()
+                                            + " | ChunkPaletteFallbacks=" + AntiXray.getChunkPaletteFallbackCount()), false);
                             return 1;
                         }))
                         .then(CommandManager.literal("reload").executes(ctx -> {
@@ -89,6 +92,9 @@ public final class BaranCommands {
                         .then(CommandManager.literal("antixray")
                                 .then(CommandManager.literal("on").executes(ctx -> setAntiXray(ctx.getSource(), true)))
                                 .then(CommandManager.literal("off").executes(ctx -> setAntiXray(ctx.getSource(), false))))
+                        .then(CommandManager.literal("antixray-detection")
+                                .then(CommandManager.literal("on").executes(ctx -> setAntiXrayDetection(ctx.getSource(), true)))
+                                .then(CommandManager.literal("off").executes(ctx -> setAntiXrayDetection(ctx.getSource(), false))))
                         .then(CommandManager.literal("npc")
                                 .then(CommandManager.literal("spawn").executes(ctx -> {
                                     PracticeSpawner.spawnTestPlayer(ctx.getSource().getPlayerOrThrow());
@@ -107,6 +113,17 @@ public final class BaranCommands {
             return 1;
         } catch (IOException e) {
             source.sendError(Text.literal("[BaranAC] Anti-Xray ayarı kaydedilemedi: " + e.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int setAntiXrayDetection(ServerCommandSource source, boolean enabled) {
+        try {
+            BaranConfig.setAntiXrayDetectionEnabled(enabled);
+            source.sendFeedback(() -> Text.literal("[BaranAC] X-ray kanıt toplama " + (enabled ? "açıldı." : "kapatıldı.")), false);
+            return 1;
+        } catch (IOException e) {
+            source.sendError(Text.literal("[BaranAC] X-ray dedektör ayarı kaydedilemedi: " + e.getMessage()));
             return 0;
         }
     }
