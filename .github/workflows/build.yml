@@ -50,11 +50,28 @@ jobs:
       - name: Build and verify nested dependencies
         run: gradle --no-daemon clean build
 
+      - name: Download exact GrimAC corresponding source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GRIM_SOURCE_COMMIT: 27712090a6fee4bb9a7411b46b4c28e3dff62854
+        run: |
+          set -euo pipefail
+          mkdir -p build/distributions
+          curl --fail --location --silent --show-error --retry 3 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/GrimAnticheat/Grim/zipball/${GRIM_SOURCE_COMMIT}" \
+            --output build/distributions/GrimAC-2.3.75-2771209-source.zip
+          unzip -tq build/distributions/GrimAC-2.3.75-2771209-source.zip
+          echo "Pinned GrimAC source commit: ${GRIM_SOURCE_COMMIT}"
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: BaranAC-Fabric-1.21.4
-          path: build/libs/BaranAC-*.jar
+          path: |
+            build/libs/BaranAC-*.jar
+            build/distributions/GrimAC-2.3.75-2771209-source.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -74,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v0.1.0-alpha.${GITHUB_RUN_NUMBER}"
-          gh release create "${TAG}" build/libs/BaranAC-*.jar \
+          gh release create "${TAG}" build/libs/BaranAC-*.jar build/distributions/GrimAC-2.3.75-2771209-source.zip \
             --repo "${GH_REPO}" \
             --target main \
             --title "BaranAC ${TAG}" \
