@@ -46,7 +46,8 @@ public final class WorldInteractionCheck {
         if (!(world instanceof ServerWorld)
                 || !(player instanceof ServerPlayerEntity serverPlayer)
                 || !isEligible(player)
-                || (!BaranConfig.isBlockReachCheckEnabled() && !BaranConfig.isScaffoldCheckEnabled())) {
+                || (!BaranConfig.isBlockReachCheckEnabled() && !BaranConfig.isScaffoldCheckEnabled()
+                && !BaranConfig.isFastPlaceCheckEnabled())) {
             return ActionResult.PASS;
         }
 
@@ -92,18 +93,20 @@ public final class WorldInteractionCheck {
                 }
             }
 
-            state.placementTimes.addLast(now);
-            while (!state.placementTimes.isEmpty()
-                    && now - state.placementTimes.peekFirst() > FAST_PLACE_WINDOW_NANOS) {
-                state.placementTimes.removeFirst();
-            }
-            if (state.placementTimes.size() >= 18
-                    && now - state.lastFastPlaceFlagAt >= FAST_PLACE_COOLDOWN_NANOS) {
-                state.lastFastPlaceFlagAt = now;
-                fastPlaceFlag = true;
-                fastPlaceEvidence = String.format(java.util.Locale.ROOT,
-                        "accepted block-item use cadence=%d/1500ms; staff-review threshold=18",
-                        state.placementTimes.size());
+            if (BaranConfig.isFastPlaceCheckEnabled()) {
+                state.placementTimes.addLast(now);
+                while (!state.placementTimes.isEmpty()
+                        && now - state.placementTimes.peekFirst() > FAST_PLACE_WINDOW_NANOS) {
+                    state.placementTimes.removeFirst();
+                }
+                if (state.placementTimes.size() >= 18
+                        && now - state.lastFastPlaceFlagAt >= FAST_PLACE_COOLDOWN_NANOS) {
+                    state.lastFastPlaceFlagAt = now;
+                    fastPlaceFlag = true;
+                    fastPlaceEvidence = String.format(java.util.Locale.ROOT,
+                            "accepted block-item use cadence=%d/1500ms; staff-review threshold=18",
+                            state.placementTimes.size());
+                }
             }
 
             if (BaranConfig.isScaffoldCheckEnabled() && horizontalSpeed >= MIN_HORIZONTAL_SPEED) {
