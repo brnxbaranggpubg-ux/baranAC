@@ -1,0 +1,132 @@
+# UnifiedDetectionEngine — alpha.26 design
+
+## Goal
+
+BaranAC has one detection/adjudication pipeline, not several anti-cheat runtimes competing to alert or punish. GrimAC remains an internal, pinned Fabric movement/packet signal provider inside the single BaranAC distribution. BaranAC-native movement, combat and interaction sensors provide independent evidence. All results pass through `UnifiedDetectionEngine` before they can become a stored violation.
+
+The uploaded Bukkit/Paper/Spigot projects were used as design references only. Their source files, obfuscated classes and third-party assets are not copied into BaranAC. Their packet APIs are not loaded on Fabric.
+
+## Data flow
+
+```text
+GrimAC flags ───────────────┐
+CombatRateCheck ────────────┤
+WorldInteractionCheck ──────┤
+Unified native physics ─────┤
+Entity hitbox-range samples ┤
+                            ▼
+                 UnifiedDetectionEngine
+                 ├─ source normalization
+                 ├─ domain + evidence-family mapping
+                 ├─ per-source cooldown
+                 ├─ rolling 18-second evidence window
+                 ├─ independent-family agreement
+                 ├─ repeated-signal fallback
+                 └─ 12-second domain emission cooldown
+                            ▼
+                  PlayerViolationService
+                 ├─ one unified domain counter
+                 ├─ one staff alert cooldown per player
+                 ├─ one review log
+                 └─ opt-in auto-ban threshold
+```
+
+The check providers do not write independent counters. A new source can be added as another evidence provider without adding another alert/punishment system.
+
+## Unified domains
+
+| Unified output | Evidence families | Main inputs |
+|---|---|---|
+| `Unified_Movement` | vertical physics, wall collision, horizontal friction, movement simulation, timer, slowdown, glide | GrimAC Simulation/Timer/NoSlow/Elytra flags; native gravity, wall and friction models |
+| `Unified_Combat` | aim/target tracking, attack cadence, entity range, velocity response | existing multi-signal KillAura/AutoClicker telemetry; accepted server attacks; hitbox-range sampling |
+| `Unified_Interaction` | block range, placement sequence | BlockReach and Scaffold block-use context |
+| `Unified_Protocol` | packet sequence, item interaction sequence | packet/inventory-related provider flags routed through the same bus |
+| `Unified_World` | mining/world interaction | world-interaction and X-ray-related provider signals |
+
+A source is mapped to one domain and one evidence family. Multiple reports from the same family do not masquerade as independent checks.
+
+## Shared evidence policy
+
+- Rolling evidence window: **18 seconds**.
+- Same-source ingestion cooldown: **900 ms**.
+- Unified domain output cooldown: **12 seconds**.
+- Movement: two independent families and score at least **2.35**, or at least three repeats from one source with score at least **3.30**.
+- Combat: two independent families and score at least **2.45**, or at least three repeats from one source with score at least **3.40**.
+- Interaction: two independent families and score at least **2.10**, or at least two repeats from one source with score at least **2.30**.
+- Protocol: two independent families and score at least **2.35**, or at least three repeats from one source with score at least **3.30**.
+- World: two independent families and score at least **2.20**, or at least three repeats from one source with score at least **3.15**.
+
+GrimAC-origin evidence has a higher source weight than the native low-level review sensors. Scores are not a probability that a player is cheating; they are an evidence-fusion threshold.
+
+## Movement model fusion
+
+The unified world-tick sampler uses three independent views of the same accepted server position history.
+
+### 1. Horizontal friction/carry model
+
+For each server tick it computes horizontal displacement and predicts carry using:
+
+- ground drag derived from the support block's slipperiness, multiplied by the vanilla ground drag factor;
+- airborne drag of 0.91;
+- an acceleration allowance scaled by the player's effective movement speed.
+
+The friction residual is the observed horizontal displacement minus predicted carry.
+
+### 2. Absolute movement envelope
+
+A separate upper envelope is calculated from the server-observed effective movement speed, with additional tolerance for high-friction surfaces. A horizontal speed sample is suspicious only when both the carry model and the absolute envelope disagree, after context and impulse grace checks.
+
+Seven accumulated suspicious samples are required before a `Physics_Speed` signal is submitted.
+
+### 3. Vertical gravity/drag and wall-contact model
+
+The vertical predictor uses the vanilla gravity/drag recurrence:
+
+`predictedDy = (previousDy - 0.08) × 0.98`
+
+Sustained unsupported hover/ascent contributes to the vertical family. Six samples are required for `Physics_Fly`. Repeated upward movement while in horizontal wall contact, outside climbable/valid contexts, contributes to the wall family; five samples are required for `Physics_Spider`.
+
+### Context and grace handling
+
+Creative, spectator, granted flight, Elytra, swimming/water, climbing, vehicles, sleep, levitation, slow falling and Dolphin's Grace are excluded from the movement model. Large server corrections/teleports reset prediction history. High-friction surfaces widen the horizontal envelope. Sudden impulses and large movement discontinuities pause the horizontal speed sample instead of counting them as ordinary acceleration.
+
+This is a conservative predictor, not a byte-for-byte port of Grim or Axyron. It does not currently model every possible collision box, piston path, explosion vector, vehicle or custom-mod block. Dedicated-server testing is needed before changing any thresholds.
+
+## Combat model fusion
+
+The existing CombatRateCheck remains a sensor, not the adjudicator. It submits a combined KillAura signal after it has considered:
+
+- wrapped yaw and pitch deltas separately;
+- repeated rotation values, entropy and angular acceleration;
+- angle from the player's look vector to the target hitbox centre over a rolling window;
+- attack interval distribution and coefficient of variation;
+- target changes relative to intervening look/movement updates;
+- repeated high-angle accepted hits.
+
+AutoClicker cadence is its own family, so a high click rate alone is not treated as KillAura. The unified engine can combine aim, cadence, reach and movement context with other sources.
+
+After vanilla has routed an accepted attack, the unified engine also measures the shortest distance from the player's eye to the target's server-side bounding box. Repeated out-of-envelope accepted attacks can contribute entity-range evidence; one sample is insufficient and a tolerance is retained for latency and hitbox shape.
+
+## Interaction model fusion
+
+BlockReach samples server-side block-use hit positions against the player's server interaction range with a tolerance and a rolling sample requirement. Scaffold uses repeated placements while moving and view-to-hit geometry. Both are review signals; neither cancels a placement, changes the world, or applies a setback.
+
+## Administration and persistence
+
+- Operators see domain-level messages such as `Birleşik Hareket`, `Birleşik Combat` and `Birleşik Etkileşim`, not one message for every source detector.
+- Per-player alert cooldown remains shared.
+- Stored counters use only `Unified_*` keys for the new automatic-ban threshold. Legacy alpha.25 per-check counters remain in the file for historical reference but do not cause an immediate ban after upgrading.
+- Automatic ban remains **off by default**.
+- `/baranac status` reports the unified engine and GrimAC runtime state.
+
+## Source/compatibility decisions
+
+The reviewed sources included Vulcan, Matrix, Spartan, BloodAC, AxyronAC, LightSirius and Ocean. Their useful categories informed the independent signal layout: friction/context, movement prediction, block effects, rotation/target history, reach, placement and evidence windows. Their Bukkit/Paper/ProtocolLib/PacketEvents APIs and unlicensed source assets were not imported into Fabric.
+
+PandaAC remains excluded from the nested distribution to avoid a second packet/movement Mixin runtime. GrimAC is the sole external engine packaged inside the single BaranAC JAR; its successful flags are routed into the unified evidence bus.
+
+## Validation boundary
+
+GitHub Actions build and JAR-integrity checks prove compilation and packaging, not real-play accuracy. Required runtime checks still include vanilla sprint/jump, speed effects, ice/slime/honey, knockback, piston/explosion movement, water/climbing/Elytra, high ping, combat styles, reach interactions, Scaffold patterns, chunk streaming and MSPT under realistic load.
+
+All new native signals are staff-review signals. Do not enable automatic punishment until those tests have been run and the evidence thresholds have been tuned from legitimate-player traces.
