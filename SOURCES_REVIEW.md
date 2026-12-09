@@ -19,10 +19,10 @@ No single feature is enough to flag KillAura. The detector only creates review s
 - **Matrix Deobf**: Paper/Bukkit + ProtocolLib. Relevant themes include combat packet sequences, target/rotation analysis, target switching, strafe/critical-state context and combined-check logic. Deobfuscated class material; no clear redistribution license.
 - **Spartan source**: Bukkit/Spigot. Relevant themes include attack-relative look direction, rotation statistics, entropy, sensitivity-aware step analysis and target tracking. No redistribution license was included.
 - **BloodAC**: Paper API. Relevant themes include target-error windows, input/rotation features, line-of-sight/reach gating, sample-quality filters and decaying evidence. Its archive's training data is not treated as a production model: it is small and label-imbalanced, and no trained deployable weight set was supplied.
-- **AxyronAC archive**: Bukkit/Paper-style source listing includes duplicate-look and modulo-rotation checks plus reach/interaction checks. RAR extraction tooling was unavailable in this environment, so review was limited to archive metadata and class inventory; no source was copied.
+- **AxyronAC archive**: Bukkit/Paper/Folia-style source with duplicate-look/modulo-rotation, reach/interaction and exploit checks. The RAR was extracted and the source inventory reviewed. No source was copied.
 - **MLSAC-2.1.14-java21.jar**: compiled Paper binary rather than source. Class inventory shows rotation-GCD, sensitivity-estimation, attack-history and combat-probe families; it was not decompiled or repackaged.
-- **LightSirius.rar**: archive inventory showed a movement/NoWeb check, not a KillAura analysis engine.
-- **Ocean_project.rar**: archive inventory identified a freeze/screenshare administration project, not a combat detection engine.
+- **LightSirius.rar**: extracted Paper plugin source contains a NoWeb check only; it is redundant with existing movement/fluid checks and was not copied.
+- **Ocean_project.rar**: extracted Paper administration/freeze/screenshare project, not an anti-cheat engine; excluded from BaranAC.
 - **Dimasik-source-combined.zip**: client-side combat/aim modules and a client model asset, not a server-side anti-cheat. It was excluded from the detector integration.
 
 ## Compatibility and licensing boundary
@@ -31,11 +31,22 @@ The supplied source projects are primarily Bukkit/Paper/Spigot/PacketEvents/Prot
 
 ## Existing server engines
 
-- GrimAC remains the main movement/simulation engine.
-- Panda Anti-Exploit remains the supplementary interaction/combat engine.
-- The existing BaranAC combat telemetry is for staff review and is not proof of cheating.
+- GrimAC remains the sole external movement/simulation engine.
+- BaranAC-native Fabric callbacks provide supplementary BlockReach and Scaffold review signals; existing combat telemetry provides KillAura/AutoClicker evidence.
+- PandaAC's full JAR was removed to avoid a second packet/movement Mixin stack. Its reach, wall-hit and hit-angle categories were reimplemented as independent Fabric-side review logic rather than repackaging the engine.
+- Uploaded Bukkit/Paper/PacketEvents/ProtocolLib projects are used only as design references. Their source and third-party assets are not copied.
 
 
 ## External catalogue screening
 
-A listing/specification-level review of 26 current Modrinth/GitHub projects is documented in [AC_AUDIT_2026-12-08.md](AC_AUDIT_2026-12-08.md). That review distinguishes Fabric server-side candidates from client-and-server mod-integrity tools and Bukkit/Paper plugins. It does not claim 200 projects were installed or source-audited. Only the pinned and hash-verified GrimAC and Panda artifacts remain nested in the 1.21.4 Fabric distribution.
+A listing/specification-level review of 26 current Modrinth/GitHub projects is documented in [AC_AUDIT_2026-12-08.md](AC_AUDIT_2026-12-08.md). That review distinguishes Fabric server-side candidates from client-and-server mod-integrity tools and Bukkit/Paper plugins. It does not claim 200 projects were installed or source-audited. Only the pinned and hash-verified GrimAC artifact remains nested in the 1.21.4 Fabric distribution. Native BaranAC callbacks cover the selected interaction-review gaps.
+
+
+## BaranAC alpha.25 engine selection
+
+- **Movement prediction / Timer / Elytra / NoSlow / Speed:** GrimAC remains the primary engine.
+- **KillAura / AutoClicker:** BaranAC's server-processed attack and multi-signal review pipeline is retained; source concepts include Matrix/Vulcan/Spartan/BloodAC target, rotation and cadence histories.
+- **Reach / hit angle / wall context:** BaranAC records conservative server-side review evidence. PandaAC is not packaged because its additional packet and Mixin handlers increase overlap with GrimAC and BaranAC.
+- **Scaffold / block reach:** native Fabric block-use callback checks are review-only; no packet-level interception was added.
+- **Fly / Spider / Anti-Xray:** existing BaranAC-native modules retained.
+- **NoWeb:** LightSirius was redundant with movement/fluid context and was not added. Ocean is an administration tool, not a detector.
