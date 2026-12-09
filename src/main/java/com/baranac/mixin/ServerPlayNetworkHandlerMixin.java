@@ -1,6 +1,7 @@
 package com.baranac.mixin;
 
 import com.baranac.checks.CombatRateCheck;
+import com.baranac.checks.UnifiedDetectionEngine;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -17,5 +18,6 @@ public abstract class ServerPlayNetworkHandlerMixin {
     @Inject(method = "onPlayerMove", at = @At("TAIL"))
     private void baranac$recordMovementAndRotation(PlayerMoveC2SPacket packet, CallbackInfo ci) {
         CombatRateCheck.recordMovementPacket(player, packet.changesLook(), packet.changesPosition());
+        UnifiedDetectionEngine.recordMovementPacket(player);
     }
 }
