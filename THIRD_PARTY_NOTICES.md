@@ -10,13 +10,48 @@
 
 - Component: GrimAC Fabric 2.3.75-2771209
 - Modrinth version ID: `ChA1smDc`
-- License declared by the upstream release metadata: GPL-3.0-or-later
-- Exact upstream source commit used for provenance: `27712090a6fee4bb9a7411b46b4c28e3dff62854`
-- Source URL: https://github.com/GrimAnticheat/Grim/tree/27712090a6fee4bb9a7411b46b4c28e3dff62854
-- The matching upstream source snapshot is attached to each BaranAC alpha release as `GrimAC-2.3.75-2771209-source.zip`.
-- A separate copy of the GPL version 3 license text is included in the BaranAC JAR at `META-INF/licenses/LICENSE_GrimAC`; the pinned component metadata is at `META-INF/baranac/grim-version.txt`.
+- Embedded Fabric metadata license: `GPL-3.0`
+- Exact upstream source commit: `27712090a6fee4bb9a7411b46b4c28e3dff62854`
+- Source: https://github.com/GrimAnticheat/Grim/tree/27712090a6fee4bb9a7411b46b4c28e3dff62854
+- Release source archive: `GrimAC-2.3.75-2771209-source.zip`
+- Outer JAR license notice: `META-INF/licenses/LICENSE_GrimAC`
+- Provenance: `META-INF/baranac/grim-version.txt`
 
-GrimAC is the bundled third-party server-side movement/packet provider. BaranAC does not represent the upstream GrimAC code as original BaranAC code. The upstream source archive and attribution are provided separately from the BaranAC-native integration source JAR.
+GrimAC is the bundled third-party movement/simulation provider. BaranAC does not claim authorship of the upstream GrimAC code.
+
+## PacketEvents Fabric
+
+- Component: PacketEvents Fabric 2.14.1+addb80e-SNAPSHOT
+- Embedded Fabric metadata license: `GPL-3.0`
+- Exact upstream source commit: `addb80e313880cf58fb0c1a32bb8062996166796`
+- Source: https://github.com/GrimAnticheat/packetevents/tree/addb80e313880cf58fb0c1a32bb8062996166796
+- Release source archive: `PacketEvents-2.14.1-addb80e-source.zip`
+- Outer JAR license notice: `META-INF/licenses/LICENSE_PacketEvents`
+- Provenance: `META-INF/baranac/packetevents-version.txt`
+
+PacketEvents is nested inside the GrimAC Fabric aggregator and is a separate GPL-3.0 component. Its source snapshot is published separately from the GrimAC source snapshot.
+
+## Conditional Mixin
+
+- Component: Conditional Mixin Fabric 0.6.4
+- Embedded Fabric metadata license: `LGPL-3.0-only`
+- Exact upstream source commit: `654fe54ef3bb47d7cc2a0d2769cbe255d3119f63`
+- Source: https://github.com/Fallen-Breath/conditional-mixin/tree/654fe54ef3bb47d7cc2a0d2769cbe255d3119f63
+- Release source archive: `Conditional-Mixin-0.6.4-source.zip`
+- Outer JAR license notice: `META-INF/licenses/LICENSE_ConditionalMixin`
+- Provenance: `META-INF/baranac/conditional-mixin-version.txt`
+
+The bundled Conditional Mixin JAR also carries its own `LICENSE_conditional-mixin` entry. The outer BaranAC artifact includes a separate copy of the exact LGPL-3.0 license text.
+
+## Cloud Fabric
+
+- Component: Cloud Fabric 2.0.0-beta.15
+- Embedded Fabric metadata license: `MIT`
+- Source project: https://github.com/Incendo/cloud
+- Outer JAR license notice: `META-INF/licenses/LICENSE_Cloud`
+- Provenance: `META-INF/baranac/cloud-version.txt`
+
+This Cloud Fabric module is part of the GrimAC nested dependency tree. Its embedded Fabric metadata requires Minecraft `>=1.21.11` and Fabric Loader `>=0.18.2`, so it is not loaded for this BaranAC build's Minecraft 1.21.4 / Loader 0.16.10 target. GrimAC catches the missing optional Cloud command bridge and disables only Grim's own commands; BaranAC commands and Grim's movement/packet provider are separate.
 
 ## Fabric API
 
@@ -25,8 +60,10 @@ GrimAC is the bundled third-party server-side movement/packet provider. BaranAC 
 - Source: https://github.com/FabricMC/fabric
 - Runtime distribution: **not bundled** inside BaranAC. Install Fabric API as a separate server mod. BaranAC declares an external runtime dependency with minimum version `>=0.119.4`.
 
-This avoids shipping a second Fabric API aggregate JAR when the server already installs Fabric API. The target Minecraft version remains 1.21.4; use a Fabric API build compatible with Minecraft 1.21.4.
+## Additional nested libraries
 
-## Other reviewed projects
+The GrimAC and PacketEvents aggregators also contain third-party library modules such as HikariCP, Adventure, Examination, Cloud submodules, GeAnTyRef, SLF4J, SnakeYAML, LMAX Disruptor, Configuralize, Dynamics, Fluent and JSON.simple. Generated nested Fabric metadata does not expose a uniform license field for every generated library mod. The release preserves the upstream nested JARs and their embedded license files where present; this list is an inventory, not a claim that every transitive library's separate notice/source package has been exhaustively audited. Refer to the individual upstream projects and Maven POM metadata before redistributing any extracted component separately.
 
-Projects listed in `SOURCES_REVIEW.md` and `AC_AUDIT_2026-12-08.md` were screened for platform compatibility and license terms. Their source code, binary assets and proprietary components are not bundled in BaranAC unless explicitly listed above.
+## Scope
+
+Projects screened in `SOURCES_REVIEW.md` and `AC_AUDIT_2026-12-08.md` are not copied wholesale into BaranAC unless explicitly listed above. Their platform-specific code, assets and binaries are not presented as BaranAC-native code.
