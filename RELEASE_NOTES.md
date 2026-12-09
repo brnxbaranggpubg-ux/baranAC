@@ -79,3 +79,18 @@ Validation: GitHub Actions compilation and embedded JAR version verification. Li
 - Fall back to the original palette on either size growth or shrinkage, not only growth.
 - Preserve the existing palette-safe mask-state selection and block-state-only Mixin target.
 - The reported client-side `level_chunk_with_light` decode message does not include its nested cause; live client/server log validation is still required.
+
+
+## BaranAC 0.1.0-alpha.30
+
+- Add server-side raycast validation before breaking fully-obscured ores; cancel breaks when no sampled outline point is visible within the server-authoritative interaction range.
+- Resync canceled hidden-ore breaks with the obfuscated mask state so the rejection itself does not reveal the real ore state.
+- Add unique occluded-ore attempt evidence and a conservative rolling ore-yield signal routed through the unified World adjudicator.
+- Add a separate antixray.detector.enabled setting and /baranac antixray-detection on|off command.
+- Protect raw ore blocks and gilded blackstone in addition to the existing ore families.
+- Inspect cross-chunk neighbours only when already loaded; never force-load neighbours from packet serialization.
+- Roll back a failed sanitized palette write and retry the original vanilla palette; expose fallback count in status.
+- Add JUnit tests for mining-pattern threshold boundaries.
+- Keep X-ray evidence review-first; no direct X-ray ban or new automatic punishment path is introduced.
+
+Validation scope: GitHub Actions Java 21 / Fabric 1.21.4 compilation, JUnit policy tests, nested GrimAC verification, JAR metadata and ZIP integrity. Live client/server chunk-streaming and false-positive testing remains required.
