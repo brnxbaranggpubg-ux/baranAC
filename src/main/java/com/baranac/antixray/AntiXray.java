@@ -192,10 +192,14 @@ public final class AntiXray {
                 || !(player instanceof ServerPlayerEntity serverPlayer)
                 || !isEnabledTarget(state)) return;
 
-        serverPlayer.networkHandler.sendPacket(new BlockUpdateS2CPacket(serverWorld, pos));
-        BlockEntity current = serverWorld.getBlockEntity(pos);
-        if (current != null) {
-            serverPlayer.networkHandler.sendPacket(BlockEntityUpdateS2CPacket.create(current));
+        boolean hidden = shouldObfuscate(serverWorld, pos, state, new ChunkPos(pos));
+        BlockState clientState = hidden ? MASK_STATE : serverWorld.getBlockState(pos);
+        serverPlayer.networkHandler.sendPacket(new BlockUpdateS2CPacket(pos, clientState));
+        if (!hidden) {
+            BlockEntity current = serverWorld.getBlockEntity(pos);
+            if (current != null) {
+                serverPlayer.networkHandler.sendPacket(BlockEntityUpdateS2CPacket.create(current));
+            }
         }
     }
 
