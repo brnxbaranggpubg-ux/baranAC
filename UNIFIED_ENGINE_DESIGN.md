@@ -145,3 +145,12 @@ These additions remain advisory. They do not cancel packets, stop block breaks, 
 ### Runtime coverage statement
 
 Alpha.27 covers common movement, combat, block-interaction, block-mining and chunk-obfuscation paths. It does **not** claim a complete native detector for every client modification. Protocol/inventory exploit coverage remains provider-dependent; X-ray handling is primarily data obfuscation; NoFall/NoSlow/knockback checks rely on the bundled GrimAC provider where present. Stable upstream defaults are retained; GrimAC experimental checks are not force-enabled. Live-server testing is still required for modded movement, high latency, unusual block shapes, haste/efficiency tools and custom item behavior.
+
+
+## Alpha.28 — Anti-Xray packet-size safety
+
+The alpha.27 crash report identified the block-state PalettedContainer.Data.writePacket call inside the ChunkSection.toPacket Anti-Xray redirect. Minecraft 1.21.4 reserves chunk-section bytes from the original section packet sizes before the redirect runs. A replacement block state absent from the source section palette can force a local-palette resize and increase the serialized size beyond that reservation.
+
+The revised sanitizer scans the same 16×16×16 section for an opaque, non-target block state already present there; uses the most frequent such state as the obfuscation value, avoiding a new palette entry; compares masked.getPacketSize() with original.getPacketSize() before returning; and returns the original container if no suitable existing state is available or if the masked palette would be larger.
+
+This preserves the original section's buffer budget and prefers skipping obfuscation over crashing chunk serialization. It does not change the biome palette, and the Mixin continues to target only the block-state PalettedContainer.writePacket call.
