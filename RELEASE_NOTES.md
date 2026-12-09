@@ -71,3 +71,11 @@ Validation: GitHub Actions compilation and embedded JAR version verification. Li
 - Add a packet-size invariant: sanitized block-state palette output may not exceed the original palette's serialized packet size.
 - Fail safe by returning the original palette when no safe existing mask state is available or the output size would grow.
 - Keep the existing chunk-section Mixin restricted to block states, not biome palettes.
+
+
+## BaranAC 0.1.0-alpha.29
+
+- Tighten Anti-Xray chunk serialization: the sanitized block-state palette must have exactly the same serialized packet size as the original.
+- Fall back to the original palette on either size growth or shrinkage, not only growth.
+- Preserve the existing palette-safe mask-state selection and block-state-only Mixin target.
+- The reported client-side `level_chunk_with_light` decode message does not include its nested cause; live client/server log validation is still required.

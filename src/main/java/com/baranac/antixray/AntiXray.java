@@ -110,9 +110,10 @@ public final class AntiXray {
             }
         }
 
-        // Defensive invariant: never return a replacement palette that would
-        // exceed the exact space vanilla reserved for the original palette.
-        if (masked.getPacketSize() > originalPacketSize) {
+        // The serialized section layout must remain byte-for-byte the same
+        // length as vanilla reserved from the original palette. Fall back on
+        // either growth or shrinkage so following section data cannot shift.
+        if (masked.getPacketSize() != originalPacketSize) {
             return original;
         }
         return masked;
