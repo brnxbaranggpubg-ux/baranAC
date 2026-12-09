@@ -10,7 +10,6 @@ import net.minecraft.world.World;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,6 +40,7 @@ public final class XrayMiningCheck {
         MiningState history = STATES.computeIfAbsent(player.getUuid(), ignored -> new MiningState());
         int attempts;
         synchronized (history) {
+            resetForWorldChange(history, player.getWorld());
             trimAttempts(history, now);
             long positionKey = pos.asLong();
             if (!history.occludedPositions.add(positionKey)) return;
@@ -71,6 +71,7 @@ public final class XrayMiningCheck {
         int totalBlocks = 0;
         int oreBlocks = 0;
         synchronized (history) {
+            resetForWorldChange(history, world);
             trimMinedBlocks(history, now);
             long positionKey = pos.asLong();
             if (!history.minedPositions.add(positionKey)) return;
@@ -120,6 +121,16 @@ public final class XrayMiningCheck {
                 && !player.isSleeping();
     }
 
+    private static void resetForWorldChange(MiningState history, World world) {
+        if (history.lastWorld == world) return;
+        history.lastWorld = world;
+        history.occludedAttempts.clear();
+        history.occludedPositions.clear();
+        history.minedBlocks.clear();
+        history.minedPositions.clear();
+        history.lastOrePatternSignal = 0L;
+    }
+
     private static void trimAttempts(MiningState history, long now) {
         while (!history.occludedAttempts.isEmpty()
                 && now - history.occludedAttempts.peekFirst().timeNanos() > WINDOW_NANOS) {
@@ -146,6 +157,7 @@ public final class XrayMiningCheck {
         private final ArrayDeque<MiningSample> minedBlocks = new ArrayDeque<>();
         private final Set<Long> minedPositions = new HashSet<>();
         private long lastOrePatternSignal;
+        private World lastWorld;
     }
 
     private record TimedPosition(long timeNanos, long positionKey) {}
