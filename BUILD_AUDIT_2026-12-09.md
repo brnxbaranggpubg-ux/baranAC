@@ -2,7 +2,7 @@
 
 ## Scope
 
-This audit checks the BaranAC 0.1.0-alpha.31 release JAR and the matching repository source at commit `bdde6418e560ba7c4760869b862d3f636968b788b1c64d3fc2e00c10e7a381f4`. It distinguishes verified packaging facts from compatibility risks that still need a live dedicated-server test.
+This audit checks the BaranAC 0.1.0-alpha.31 release JAR and matching repository source at commit `bdde6418e560ba7c4760869b862d3f636968b788b1c64d3fc2e00c10e7a381f4`. It distinguishes verified packaging facts from compatibility risks that still need a live dedicated-server test.
 
 ## Findings and remediation in alpha.32
 
@@ -10,7 +10,7 @@ This audit checks the BaranAC 0.1.0-alpha.31 release JAR and the matching reposi
 
 **Verified:** the alpha.31 outer JAR contained `META-INF/jars/fabric-api-0.119.4+1.21.4.jar` (2,149,128 bytes). The aggregate API JAR contained 47 module JARs. Ten child modules were explicitly marked `environment: client`; two had no explicit environment marker, and the remaining modules were universal. So the broad concern about carrying client-environment modules was real, but not every named module in the critique was client-only.
 
-The outer `fabric.mod.json` declared that aggregate as a nested JAR and did not declare Fabric API as an external dependency. If the server already installs Fabric API, this creates a duplicate-mod-ID/version-selection risk. Fabric Loader treats mod IDs as identities rather than loading two independent copies of the same mod.
+The outer `fabric.mod.json` declared that aggregate as a nested JAR and did not declare Fabric API as an external dependency. If the server already installs Fabric API, this creates a duplicate-mod-ID/version-selection risk. Fabric Loader does not treat two copies of the same mod ID as independent versions.
 
 **Fixed in alpha.32:** removed the Fabric API `include` declaration while retaining `modImplementation` for compilation/remapping. Added `fabric-api: >=0.119.4` as a runtime dependency. The outer BaranAC JAR is now expected to contain only the nested GrimAC provider. Fabric API must be installed separately on the server.
 
@@ -26,7 +26,7 @@ The alpha.31 outer JAR had BaranAC's `LICENSE_BaranAC`, but did not have a separ
 
 ### 3. Mixin/refmap and client/server boundary
 
-**Verified in alpha.31:** `fabric.mod.json` declares `environment: server`; the common mixin list contains only the server-side mixins and no client-named mixin. The generated `BaranAC-refmap.json` exists and has entries mapping the Minecraft 1.21.4 Yarn targets for `ChunkData`, `ChunkSection`, `ServerCommonNetworkHandler`, `ServerPlayNetworkHandler` and `ServerPlayerEntity` to intermediary names.
+**Verified in alpha.31:** `fabric.mod.json` declares `environment: server`; the common mixin list contains only server-side mixins and no client-named mixin. The generated `BaranAC-refmap.json` exists and has entries mapping Minecraft 1.21.4 Yarn targets for `ChunkData`, `ChunkSection`, `ServerCommonNetworkHandler`, `ServerPlayNetworkHandler` and `ServerPlayerEntity` to intermediary names.
 
 The reviewed BaranAC source did not contain `@Overwrite`. This directly contradicts the claim that the current BaranAC source uses aggressive `@Overwrite` hooks.
 
@@ -43,7 +43,7 @@ The Gradle release-verification task now checks:
 - an external Fabric API dependency and absence of the nested Fabric API aggregate;
 - presence of the pinned GrimAC provider;
 - separate GrimAC license and third-party notices;
-- presence of the generated refmap and the Minecraft 1.21.4 ChunkSection palette mappings;
+- presence of the generated refmap and Minecraft 1.21.4 ChunkSection palette mappings;
 - no client-named mixin in the common server mixin list;
 - no `@Overwrite` annotation in BaranAC Java sources.
 
