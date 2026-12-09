@@ -46,7 +46,7 @@ def readNestedZipEntry = { byte[] archiveBytes, String entryName ->
     } finally {
         stream.close()
     }
-    throw new GradleException("Nested archive is missing entry: \${entryName}")
+    throw new GradleException("Nested archive is missing entry: ${entryName}")
 }
 
 def parseNestedJson = { byte[] archiveBytes, String entryName ->
@@ -78,6 +78,12 @@ tasks.register('downloadGrimFabric') {
         }
         byte[] bytes = new URL(selectedFile.url.toString()).bytes
         def hash = java.security.MessageDigest.getInstance('SHA-512').digest(bytes).collect { String.format('%02x', it) }.join()
+        def grimFabricMetadata = parseNestedJson(bytes, 'fabric.mod.json')
+        if (grimFabricMetadata.id != 'grimac'
+                || grimFabricMetadata.version?.toString() != compatible.version_number?.toString()
+                || grimFabricMetadata.license?.toString() != 'GPL-3.0') {
+            throw new GradleException('Downloaded GrimAC JAR metadata does not match the pinned release or GPL-3.0 license.')
+        }
         if (!hash.equalsIgnoreCase(selectedFile.hashes.sha512.toString())) {
             throw new GradleException('GrimAC SHA-512 verification failed.')
         }
@@ -94,7 +100,7 @@ Loader: Fabric
 SHA-512: ${hash}
 Source commit: ${sourceCommit}
 Source: https://github.com/GrimAnticheat/Grim/tree/${sourceCommit}
-License: GPL-3.0-or-later (upstream release metadata)
+License: ${grimFabricMetadata.license} (embedded Fabric metadata)
 """
         new File(meta, 'packetevents-version.txt').text = """PacketEvents Fabric: 2.14.1+addb80e-SNAPSHOT
 License: GPL-3.0
@@ -113,7 +119,7 @@ Fabric Loader dependency: >=0.18.2
 On Minecraft 1.21.4 this optional Cloud Fabric module is skipped; GrimAC disables only its command integration when Cloud is unavailable.
 Source: https://github.com/Incendo/cloud
 """
-        logger.lifecycle("Packaged verified GrimAC \${compatible.version_number} (\${hash.substring(0, 16)}…).")
+        logger.lifecycle("Packaged verified GrimAC ${compatible.version_number} (${hash.substring(0, 16)}…).")
     }
 }
 
@@ -184,7 +190,7 @@ tasks.register('verifyReleaseVersion') {
             // Inspect the actual nested binaries, not only the repository notes.
             byte[] grimBytes = jarFile.getInputStream(jarFile.getEntry('META-INF/jars/grimac-fabric.jar')).bytes
             def grimMeta = parseNestedJson(grimBytes, 'fabric.mod.json')
-            if (grimMeta.id != 'grimac' || grimMeta.version?.toString() != '2.3.75-2771209') {
+            if (grimMeta.id != 'grimac' || grimMeta.version?.toString() != '2.3.75-2771209' || grimMeta.license?.toString() != 'GPL-3.0') {
                 throw new GradleException('Unexpected GrimAC nested provider identity/version.')
             }
             def packetEventsPath = grimMeta.jars?.find {
@@ -251,6 +257,16 @@ tasks.register('verifyReleaseVersion') {
             }
             byte[] peIntermediaryBytes = readNestedZipEntry(packetEventsBytes, peIntermediaryPath)
             def peIntermediaryMeta = parseNestedJson(peIntermediaryBytes, 'fabric.mod.json')
+            def peSharedMixinPath = peIntermediaryMeta.mixins?.find { it.toString() == 'packetevents.mixins.json' }
+            if (peSharedMixinPath == null) {
+                throw new GradleException('PacketEvents intermediary aggregator is missing its shared Mixin configuration.')
+            }
+            def peSharedMixinConfig = parseNestedJson(peIntermediaryBytes, peSharedMixinPath.toString())
+            if ((peSharedMixinConfig.mixins ?: []).size() != 0
+                    || (peSharedMixinConfig.client ?: []).size() != 0
+                    || (peSharedMixinConfig.server ?: []).size() != 0) {
+                throw new GradleException('PacketEvents shared Mixin configuration is no longer empty; re-audit the 1.21.4 injection surface.')
+            }
             def peVersionModulePath = peIntermediaryMeta.jars?.find {
                 it.file?.toString()?.contains('packetevents-fabric-mc1211-2.14.1+addb80e-SNAPSHOT.jar')
             }?.file?.toString()
