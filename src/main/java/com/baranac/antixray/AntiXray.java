@@ -22,8 +22,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class AntiXray {
-    public static final BlockState MASK_STATE = Blocks.STONE.getDefaultState();
-
     private AntiXray() {}
 
     public static void register() {
