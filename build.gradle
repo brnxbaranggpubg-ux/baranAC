@@ -22,9 +22,7 @@ dependencies {
 }
 
 def generatedResources = layout.buildDirectory.dir('generated/baranac-resources')
-def pandaResources = layout.buildDirectory.dir('generated/panda-resources')
 sourceSets.main.resources.srcDir(generatedResources)
-sourceSets.main.resources.srcDir(pandaResources)
 
 tasks.register('downloadGrimFabric') {
     outputs.dir(generatedResources)
@@ -67,54 +65,13 @@ License: GPL-3.0
     }
 }
 
-tasks.register('downloadPandaAntiExploit') {
-    outputs.dir(pandaResources)
-    doLast {
-        // Fixed Modrinth release: Fabric, server-side, Minecraft 1.21.4.
-        def versionId = 'mlIuYgS3'
-        def version = new groovy.json.JsonSlurper().parse(
-            new URL("https://api.modrinth.com/v2/version/${versionId}")
-        )
-        def mcVersion = project.minecraft_version.toString()
-        if (!version.loaders?.contains('fabric') || !version.game_versions?.contains(mcVersion)) {
-            throw new GradleException("Pinned Panda Anti-Exploit is not Fabric-compatible with Minecraft ${mcVersion}.")
-        }
-        def selectedFile = version.files?.find { it.primary } ?: version.files?.find { it.filename?.endsWith('.jar') }
-        if (selectedFile == null || selectedFile.hashes?.sha512 == null) {
-            throw new GradleException('Panda Anti-Exploit file SHA-512 metadata is missing.')
-        }
-        byte[] bytes = new URL(selectedFile.url.toString()).bytes
-        def hash = java.security.MessageDigest.getInstance('SHA-512').digest(bytes).collect { String.format('%02x', it) }.join()
-        if (!hash.equalsIgnoreCase(selectedFile.hashes.sha512.toString())) {
-            throw new GradleException('Panda Anti-Exploit SHA-512 verification failed.')
-        }
-        def output = pandaResources.get().dir('META-INF/jars').asFile
-        output.mkdirs()
-        new File(output, 'panda-anti-exploit.jar').bytes = bytes
-        def meta = pandaResources.get().dir('META-INF/baranac').asFile
-        meta.mkdirs()
-        new File(meta, 'panda-version.txt').text = """Panda Anti-Exploit: ${version.version_number}
-Version ID: ${versionId}
-Minecraft: ${mcVersion}
-Loader: Fabric
-Channel: ${version.version_type}
-SHA-512: ${hash}
-Source: https://modrinth.com/mod/panda-anti-exploit/version/1.0.2_1.21.4
-License: CC0-1.0
-"""
-        logger.lifecycle("Packaged verified Panda Anti-Exploit ${version.version_number} (${hash.substring(0, 16)}…).")
-    }
-}
-
 tasks.matching { it.name == 'sourcesJar' }.configureEach {
     dependsOn tasks.named('downloadGrimFabric')
-    dependsOn tasks.named('downloadPandaAntiExploit')
     exclude 'META-INF/jars/**'
 }
 
 tasks.named('processResources') {
     dependsOn tasks.named('downloadGrimFabric')
-    dependsOn tasks.named('downloadPandaAntiExploit')
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') {
         expand 'version': project.version
