@@ -20,28 +20,47 @@ public abstract class ChunkSectionMixin {
     }
 
     /**
-     * Redirect only the block-state palette. The biome palette is a different
-     * container type and must remain on vanilla's original serialization path.
+     * Only the block-state palette uses PalettedContainer.writePacket here.
+     * Biomes are written through the ReadableContainer interface and stay on
+     * the vanilla path.
+     *
+     * Both sanitization and replacement serialization are guarded. Earlier
+     * builds only caught exceptions from sanitized.writePacket(), allowing a
+     * RuntimeException inside sanitize() itself to escape to PacketEncoder.
      */
     @Redirect(method = "toPacket",
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/chunk/PalettedContainer;writePacket(Lnet/minecraft/network/PacketByteBuf;)V"))
     private void baranac$writeMaskedBlockStates(PalettedContainer<BlockState> original, PacketByteBuf buf) {
-        PalettedContainer<BlockState> sanitized = AntiXrayPacketContext.sanitize(original);
+        int writerIndex = buf.writerIndex();
+        PalettedContainer<BlockState> sanitized;
+
+        try {
+            sanitized = AntiXrayPacketContext.sanitize(original);
+        } catch (RuntimeException failure) {
+            rollback(buf, writerIndex);
+            AntiXray.recordChunkPaletteFallback(failure);
+            original.writePacket(buf);
+            return;
+        }
+
         if (sanitized == original) {
             original.writePacket(buf);
             return;
         }
 
-        int writerIndex = buf.writerIndex();
         try {
             sanitized.writePacket(buf);
         } catch (RuntimeException failure) {
-            // Do not leave a partially written palette in the chunk packet.
-            // Rewind and retry with vanilla's untouched source palette.
-            buf.writerIndex(writerIndex);
+            rollback(buf, writerIndex);
             AntiXray.recordChunkPaletteFallback(failure);
             original.writePacket(buf);
+        }
+    }
+
+    private static void rollback(PacketByteBuf buf, int writerIndex) {
+        if (buf.writerIndex() >= writerIndex) {
+            buf.writerIndex(writerIndex);
         }
     }
 }

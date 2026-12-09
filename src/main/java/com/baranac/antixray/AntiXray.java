@@ -296,8 +296,8 @@ public final class AntiXray {
         long previous = LAST_FALLBACK_LOG_NANOS.get();
         if (now - previous >= FALLBACK_LOG_INTERVAL_NANOS
                 && LAST_FALLBACK_LOG_NANOS.compareAndSet(previous, now)) {
-            LOGGER.warn("Anti-Xray palette rewrite failed; original palette was restored. fallbackCount={}, cause={}",
-                    count, failure.toString());
+            LOGGER.warn("Anti-Xray palette processing failed; original palette was restored. fallbackCount={}",
+                    count, failure);
         }
     }
 

@@ -181,3 +181,10 @@ This is a targeted fix for the reported Minecraft 1.21.4 alpha.27 crash. It has 
 - Add a writer-index rollback and vanilla-palette retry if the sanitized palette write throws. /baranac status reports the number of runtime palette fallbacks.
 - Add /baranac antixray-detection on|off; antixray.detector.enabled=true controls evidence collection separately from the protection itself.
 - Add JUnit boundary tests for the ore-yield policy. CI tests still do not replace live client/server chunk-streaming and legitimate-mining playtests.
+
+## Alpha.31 — chunk encoder fail-safe
+
+- Catch runtime failures from both Anti-Xray palette sanitization and replacement palette serialization; rewind the packet writer and retry the untouched vanilla block-state palette.
+- Wrap `ChunkData.writeSections` in a `try/finally` context so the per-thread chunk reference is always removed, even when a section serializer throws.
+- Log the full first fallback stack trace (rate-limited) and count fallbacks for `/baranac status`.
+- This is a fail-open packet safety correction. If sanitization itself fails, that palette is sent unchanged; it does not silently continue with partially written bytes.
