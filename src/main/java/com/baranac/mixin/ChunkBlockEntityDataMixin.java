@@ -1,6 +1,6 @@
 package com.baranac.mixin;
 
-import com.baranac.mixin.access.ChunkBlockEntityDataAccess;
+import com.baranac.access.ChunkBlockEntityDataAccess;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

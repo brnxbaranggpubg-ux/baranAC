@@ -442,11 +442,23 @@ tasks.register('verifyReleaseVersion') {
                     || !chunkDataMappings.containsKey('<init>(Lnet/minecraft/world/chunk/WorldChunk;)V')) {
                 throw new GradleException('Generated refmap is missing Minecraft 1.21.4 ChunkData constructor/writeSections mappings.')
             }
+            def chunkBlockEntityAccessClass = jarFile.getEntry('com/baranac/access/ChunkBlockEntityDataAccess.class')
+            def oldChunkBlockEntityAccessClass = jarFile.getEntry('com/baranac/mixin/access/ChunkBlockEntityDataAccess.class')
+            if (chunkBlockEntityAccessClass == null || oldChunkBlockEntityAccessClass != null) {
+                throw new GradleException('ChunkBlockEntityDataAccess must be packaged outside the Mixin-owned package.')
+            }
+            def chunkDataMixinSource = file('src/main/java/com/baranac/mixin/ChunkDataMixin.java').getText('UTF-8')
+            def chunkBlockEntityMixinSource = file('src/main/java/com/baranac/mixin/ChunkBlockEntityDataMixin.java').getText('UTF-8')
+            def chunkBlockEntityAccessSource = file('src/main/java/com/baranac/access/ChunkBlockEntityDataAccess.java').getText('UTF-8')
+            if (!chunkDataMixinSource.contains('import com.baranac.access.ChunkBlockEntityDataAccess;')
+                    || !chunkBlockEntityMixinSource.contains('import com.baranac.access.ChunkBlockEntityDataAccess;')
+                    || !chunkBlockEntityAccessSource.startsWith('package com.baranac.access;')) {
+                throw new GradleException('Chunk block-entity access bridge is still inside or referenced from the Mixin-owned package.')
+            }
             def chunkDataMixinClass = jarFile.getEntry('com/baranac/mixin/ChunkDataMixin.class')
             if (chunkDataMixinClass == null) {
                 throw new GradleException('Release JAR is missing the dynamic ChunkData serialization Mixin.')
             }
-            def chunkDataMixinSource = file('src/main/java/com/baranac/mixin/ChunkDataMixin.java').getText('UTF-8')
             if (!chunkDataMixinSource.contains('@Shadow @Final @Mutable private byte[] sectionsData;')
                     || !chunkDataMixinSource.contains('original.call(growableBuffer, chunk)')
                     || !chunkDataMixinSource.contains('PENDING_SECTION_DATA.set(encodedSections)')

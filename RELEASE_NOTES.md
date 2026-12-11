@@ -1,3 +1,11 @@
+## BaranAC 0.1.0-alpha.37
+
+- Fix chunk packet encoding failure caused by the `ChunkBlockEntityDataAccess` bridge being declared inside the Mixin-owned `com.baranac.mixin.*` package.
+- Move the access interface to `com.baranac.access` and update both chunk Mixin imports, so normal runtime code can safely reference the interface.
+- Extend release verification to require the interface at its new package path and reject the old Mixin-owned class path.
+
+Validation: Java 21 / Fabric 1.21.4 compilation, unit tests, nested dependency/license checks and Mixin refmap verification. The supplied log confirms this error occurred while encoding `clientbound/minecraft:level_chunk_with_light`; a live chunk-streaming retest is still required.
+
 ## BaranAC 0.1.0-alpha.36
 
 - Fix the dedicated-server crash when the first player chunk is sent: the `ChunkData` constructor's `@At("HEAD")` Mixin injector is now static, as required before the constructor's `super()` invocation.
