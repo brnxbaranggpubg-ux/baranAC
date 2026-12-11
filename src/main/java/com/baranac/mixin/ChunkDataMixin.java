@@ -57,11 +57,10 @@ public abstract class ChunkDataMixin {
                 // Discard the partial first attempt before replaying the whole section payload.
                 originalBuffer.writerIndex(startWriterIndex);
 
-                int initialCapacity = Math.max(originalBuffer.capacity(), 256);
-                long requestedMaximum = Math.max(
-                        (long) MAX_SECTION_DATA_CAPACITY,
-                        (long) initialCapacity + MAX_SECTION_DATA_CAPACITY);
-                int maxCapacity = (int) Math.min(Integer.MAX_VALUE - 8L, requestedMaximum);
+                int maxCapacity = MAX_SECTION_DATA_CAPACITY;
+                int initialCapacity = Math.min(
+                        Math.max(originalBuffer.capacity(), 256),
+                        maxCapacity);
 
                 PacketByteBuf growableBuffer = new PacketByteBuf(
                         Unpooled.buffer(initialCapacity, maxCapacity));
