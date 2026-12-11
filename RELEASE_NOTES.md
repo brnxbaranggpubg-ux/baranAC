@@ -1,3 +1,11 @@
+## BaranAC 0.1.0-alpha.36
+
+- Fix the dedicated-server crash when the first player chunk is sent: the `ChunkData` constructor's `@At("HEAD")` Mixin injector is now static, as required before the constructor's `super()` invocation.
+- Keep the pending chunk-buffer cleanup thread-local and static; the constructor `TAIL` hook continues to apply the actual serialized section bytes and Anti-Xray block-entity filtering.
+- Extend `verifyReleaseVersion` to reject a non-static constructor-HEAD handler so this exact Mixin validation failure is caught during CI before release.
+
+Validation: Java 21 / Fabric 1.21.4 compilation, unit tests, nested dependency/license checks and Mixin refmap verification. The supplied log confirms the previous failure was a Mixin injector application error during initial chunk delivery; a live join/chunk-streaming retest is still required.
+
 ## BaranAC 0.1.0-alpha.35
 
 - Bundle Fabric API 0.119.4+1.21.4 in the BaranAC JAR so the server does not need a separate Fabric API installation.
