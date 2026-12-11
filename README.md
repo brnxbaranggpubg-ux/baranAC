@@ -70,6 +70,8 @@ The status command reports the bundled GrimAC runtime and unified engine domains
 - Hidden ore break attempts are checked with server-side outline raycasts before a block can break; canceled actions are resynced using the mask state rather than the real hidden ore.
 - Unique occluded-ore attempts and a conservative ore-yield window can contribute evidence to Unified_World; neither directly kicks nor bans.
 - The chunk serializer rewinds and retries with the original palette if sanitization or masked serialization throws, and records a fallback counter.
+- If vanilla's precomputed chunk-section buffer is still too small, BaranAC retries the entire section payload in a growable buffer and replaces `ChunkData.sectionsData` with the exact bytes written. Normal chunks retain vanilla's fixed-buffer path.
+- `/baranac status` reports `ChunkBufferResizes` when the actual serialized length differs from vanilla's estimate.
 - This is layered server-side prevention and review evidence, not a guarantee against every X-ray technique. Test with the specific server modpack and client versions.
 
 ## Offline-mode / cracked-client compatibility
@@ -118,7 +120,7 @@ Requires JDK 21, Gradle 8.12.1 and Fabric API 0.119.4+1.21.4 on the development 
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies GrimAC 2.3.75-2771209, inspects the actual nested PacketEvents and Conditional Mixin binaries and their license metadata, checks that Fabric API is external rather than nested, validates the generated 1.21.4 Mixin refmap and verifies third-party notices. The build output is `build/libs/BaranAC-0.1.0-alpha.33.jar`. Each GitHub release publishes matching GrimAC, PacketEvents and Conditional Mixin source snapshots. See [`MIXIN_COMPATIBILITY_AUDIT_2026-12-09.md`](MIXIN_COMPATIBILITY_AUDIT_2026-12-09.md) for the exact 1.21.4 Mixin inventory and known optional Cloud command limitation. Read [`NESTED_DEPENDENCY_AUDIT_2026-12-09.md`](NESTED_DEPENDENCY_AUDIT_2026-12-09.md) for the recursive dependency/license inventory.
+The build pins and verifies GrimAC 2.3.75-2771209, inspects the actual nested PacketEvents and Conditional Mixin binaries and their license metadata, checks that Fabric API is external rather than nested, validates the generated 1.21.4 Mixin refmap and verifies third-party notices. The build output is `build/libs/BaranAC-0.1.0-alpha.34.jar`. Each GitHub release publishes matching GrimAC, PacketEvents and Conditional Mixin source snapshots. See [`MIXIN_COMPATIBILITY_AUDIT_2026-12-09.md`](MIXIN_COMPATIBILITY_AUDIT_2026-12-09.md) for the exact 1.21.4 Mixin inventory and known optional Cloud command limitation. Read [`NESTED_DEPENDENCY_AUDIT_2026-12-09.md`](NESTED_DEPENDENCY_AUDIT_2026-12-09.md) for the recursive dependency/license inventory.
 
 **CI compilation, unit tests and JAR integrity checks do not replace live server testing.** Required tests include vanilla sprint/jump, speed effects, ice/slime/honey, knockback, piston/explosion movement, water/climbing/Elytra, high ping, legitimate PvP, reach/placement behavior, chunk streaming and MSPT under load. New native signals are review-first; automatic punishments should remain disabled until these tests are complete.
 
@@ -204,3 +206,13 @@ This is a targeted fix for the reported Minecraft 1.21.4 alpha.27 crash. It has 
 - Extend release verification to check server-only metadata, external Fabric API dependency, no embedded Fabric API aggregate, GrimAC presence, third-party notices and generated Minecraft 1.21.4 refmap mappings.
 
 Validation: Java 21 / Fabric 1.21.4 CI compilation, unit tests, nested GrimAC SHA-512 verification, JAR metadata and archive integrity. Live dedicated-server loading with Fabric API installed, mixed-mod Mixin compatibility and chunk-streaming tests remain required.
+
+
+## Alpha.34 — dynamic chunk section buffer retry
+
+- The alpha.31 fail-open palette fallback did not prevent a crash if the original vanilla writer itself exceeded its precomputed fixed capacity.
+- Alpha.34 first attempts the normal vanilla section serialization. Only when an `IndexOutOfBoundsException` occurs does it rewind to the original writer index and replay the complete `ChunkData.writeSections` operation into a growable buffer.
+- After a successful retry, the constructor's `sectionsData` field is replaced with the exact serialized byte array. The chunk packet therefore carries the actual number of section bytes written, with no trailing capacity padding.
+- The sanitized palette write now uses the full MixinExtras `Operation` chain for both masked and original palettes.
+- `/baranac status` includes the number of chunk-section buffer resizes. A rate-limited warning records estimated size, actual size and chunk coordinates.
+- This is a targeted response to the earlier `writerIndex == maxCapacity` failure. CI compilation and refmap checks do not prove live compatibility; repeat chunk generation and player streaming tests are still required.
