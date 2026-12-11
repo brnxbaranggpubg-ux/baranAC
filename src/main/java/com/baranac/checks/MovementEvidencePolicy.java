@@ -4,13 +4,14 @@ package com.baranac.checks;
 final class MovementEvidencePolicy {
     private MovementEvidencePolicy() {}
 
-    static boolean speedOutlier(double observed, double predictedResidual, double absoluteEnvelope,
+    static boolean speedOutlier(double observed, double absoluteEnvelope,
                                 boolean enoughContext, boolean possibleImpulse,
-                                boolean horizontalCollision, boolean specialSurface) {
-        double residualLimit = specialSurface ? 0.12D : 0.065D;
+                                boolean horizontalCollision) {
+        // Sustained excess over the vanilla envelope must be sufficient on its
+        // own; a constant-speed bypass otherwise makes carry residual negative.
+        double requiredExcess = Math.max(0.52D, absoluteEnvelope + 0.12D);
         return enoughContext && !possibleImpulse && !horizontalCollision
-                && observed > 0.34D && observed > absoluteEnvelope
-                && predictedResidual > residualLimit;
+                && observed > requiredExcess;
     }
 
     static boolean unsupportedWallAscent(boolean wallContact, boolean climbing,
