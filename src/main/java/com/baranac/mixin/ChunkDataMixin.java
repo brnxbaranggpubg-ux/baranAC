@@ -3,7 +3,7 @@ package com.baranac.mixin;
 import com.baranac.antixray.AntiXray;
 import com.baranac.antixray.AntiXrayPacketContext;
 import com.baranac.config.BaranConfig;
-import com.baranac.mixin.access.ChunkBlockEntityDataAccess;
+import com.baranac.access.ChunkBlockEntityDataAccess;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import io.netty.buffer.Unpooled;
