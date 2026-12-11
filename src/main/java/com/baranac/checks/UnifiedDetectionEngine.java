@@ -3,11 +3,13 @@ package com.baranac.checks;
 import com.baranac.config.BaranConfig;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
@@ -35,23 +37,24 @@ import java.util.concurrent.ConcurrentHashMap;
  * Combat and interaction providers contribute their own rotation, target,
  * cadence, range and placement evidence to the same player state.
  *
- * This engine is review-first: it does not cancel packets, teleport players,
- * roll back blocks or punish directly. A unified domain result is sent to the
- * one PlayerViolationService output path.
+ * Confirmed native Speed, Spider and NoWeb movement violations can be set back
+ * to the last safe server position. All alerts and violation accounting still
+ * flow through the single PlayerViolationService path; auto-ban remains separate.
  */
 public final class UnifiedDetectionEngine {
     private static final long EVIDENCE_WINDOW_NANOS = 18_000_000_000L;
     private static final long SOURCE_COOLDOWN_NANOS = 900_000_000L;
-    private static final long DOMAIN_COOLDOWN_NANOS = 12_000_000_000L;
-    private static final long MOVEMENT_FLAG_COOLDOWN_NANOS = 10_000_000_000L;
+    private static final long DOMAIN_COOLDOWN_NANOS = 5_000_000_000L;
+    private static final long MOVEMENT_FLAG_COOLDOWN_NANOS = 1_200_000_000L;
 
     private static final double GRAVITY = 0.08D;
     private static final double AIR_DRAG = 0.98D;
     private static final double HORIZONTAL_AIR_DRAG = 0.91D;
 
     private static final int REQUIRED_FLY_SAMPLES = 6;
-    private static final int REQUIRED_WALL_SAMPLES = 5;
-    private static final int REQUIRED_SPEED_SAMPLES = 7;
+    private static final int REQUIRED_WALL_SAMPLES = 4;
+    private static final int REQUIRED_SPEED_SAMPLES = 6;
+    private static final int REQUIRED_NOWEB_SAMPLES = 3;
 
     private static final Map<UUID, PlayerState> STATES = new ConcurrentHashMap<>();
 
@@ -177,7 +180,9 @@ public final class UnifiedDetectionEngine {
     }
 
     public static String status() {
-        return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
+        return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; nativeMovement=Speed/Spider/NoWeb; setback="
+                + (BaranConfig.isMovementSetbackEnabled() ? "on" : "off")
+                + "; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
     }
 
     private static void onWorldTick(ServerWorld world) {
@@ -187,9 +192,10 @@ public final class UnifiedDetectionEngine {
     }
 
     /**
-     * Multi-model movement sampling. A single residual cannot create a flag:
-     * the horizontal model requires both friction carry and absolute movement
-     * envelope disagreement across several server ticks.
+     * Server-authoritative movement sampling. Speed, wall ascent and cobweb
+     * movement are measured from accepted server positions; no client module
+     * labels are trusted. A confirmed anomaly can be rolled back to the last
+     * position recorded before the suspicious movement sequence.
      */
     private static void sampleMovement(ServerWorld world, ServerPlayerEntity player) {
         UUID id = player.getUuid();
@@ -199,11 +205,14 @@ public final class UnifiedDetectionEngine {
         boolean flyReport = false;
         boolean wallReport = false;
         boolean speedReport = false;
+        boolean noWebReport = false;
         boolean phaseReport = false;
         String flyEvidence = "";
         String wallEvidence = "";
         String speedEvidence = "";
+        String noWebEvidence = "";
         String phaseEvidence = "";
+        Vec3d setbackPosition = null;
 
         synchronized (state) {
             if (state.lastPosition == null || state.lastWorld != world) {
@@ -216,33 +225,14 @@ public final class UnifiedDetectionEngine {
             double dz = position.z - state.lastPosition.z;
             double displacementSquared = dx * dx + dy * dy + dz * dz;
 
-            // Server teleports, dimension changes and large corrections reset
-            // all predictors instead of becoming movement evidence.
+            // Teleports, world changes and large server corrections are not movement evidence.
             if (displacementSquared > 16.0D) {
                 state.resetMotion(position, world);
                 return;
             }
-
             if (!movementEligible(player)) {
                 state.resetMotion(position, world);
                 return;
-            }
-
-            // Phase/collision penetration: only repeated overlap with a solid
-            // collision volume is evidence. A single tick is ignored to allow
-            // for server corrections and block-shape transitions.
-            boolean penetrating = !world.isBlockSpaceEmpty(player, player.getBoundingBox());
-            state.phaseSamples = penetrating
-                    ? Math.min(32, state.phaseSamples + 1)
-                    : 0;
-            long phaseNow = System.nanoTime();
-            if (state.phaseSamples >= 4
-                    && phaseNow - state.lastPhaseReport >= 2_500_000_000L) {
-                state.lastPhaseReport = phaseNow;
-                phaseReport = true;
-                phaseEvidence = String.format(Locale.ROOT,
-                        "player bounding box intersects block collision space for %d consecutive samples",
-                        state.phaseSamples);
             }
 
             double horizontalDistance = Math.hypot(dx, dz);
@@ -255,8 +245,7 @@ public final class UnifiedDetectionEngine {
             double slipperiness = supportState.getBlock().getSlipperiness();
             boolean specialSurface = slipperiness > 0.78D;
 
-            // Model A: carry/friction prediction. The server's effective movement
-            // speed is already attribute-aware (including normal modifiers).
+            // Model A: friction/carry and an independent attribute-aware envelope.
             double effectiveSpeed = Math.max(0.04D, player.getMovementSpeed());
             double drag = onGround
                     ? clamp(slipperiness * 0.91D, 0.35D, 0.98D)
@@ -265,52 +254,43 @@ public final class UnifiedDetectionEngine {
             double predictedCarry = state.lastHorizontalSpeed * drag + accelerationBudget;
             double frictionResidual = horizontalDistance - predictedCarry;
 
-            // Model B: an independent absolute envelope. A broad tolerance is
-            // retained for sprinting, jump transitions, potion modifiers and
-            // high-friction surfaces; this is intentionally a staff-review signal.
-            double absoluteEnvelope = Math.max(0.42D, effectiveSpeed * 2.85D + 0.14D);
+            double sprintAllowance = player.isSprinting() ? 3.0D : 2.55D;
+            double absoluteEnvelope = Math.max(0.38D, effectiveSpeed * sprintAllowance + 0.10D);
             if (specialSurface) absoluteEnvelope += 0.12D;
 
             Vec3d serverVelocity = player.getVelocity();
             double velocitySquared = serverVelocity.x * serverVelocity.x
                     + serverVelocity.z * serverVelocity.z;
-            boolean possibleImpulse = velocitySquared > 0.36D
-                    || Math.abs(horizontalDistance - state.lastHorizontalSpeed) > 0.22D;
-
             boolean enoughContext = state.airTicks >= 3 || state.groundedTicks >= 3;
-            boolean frictionOutlier = horizontalDistance > 0.38D
-                    && frictionResidual > (specialSurface ? 0.12D : 0.075D);
-            boolean envelopeOutlier = horizontalDistance > absoluteEnvelope;
-            boolean combinedSpeedOutlier = enoughContext
-                    && !possibleImpulse
-                    && !player.horizontalCollision
-                    && frictionOutlier
-                    && envelopeOutlier;
 
-            state.speedSamples = combinedSpeedOutlier
+            boolean speedOutlier = BaranConfig.isSpeedCheckEnabled()
+                    && MovementEvidencePolicy.speedOutlier(
+                            horizontalDistance, absoluteEnvelope, enoughContext);
+            state.speedSamples = speedOutlier
                     ? Math.min(32, state.speedSamples + 1)
                     : Math.max(0, state.speedSamples - 1);
 
+            long now = System.nanoTime();
             if (state.speedSamples >= REQUIRED_SPEED_SAMPLES
-                    && System.nanoTime() - state.lastSpeedReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
-                state.lastSpeedReport = System.nanoTime();
+                    && now - state.lastSpeedReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
+                state.lastSpeedReport = now;
                 speedReport = true;
                 speedEvidence = String.format(Locale.ROOT,
-                        "friction-model residual=%.3f; observed=%.3f; predicted=%.3f; envelope=%.3f; " +
-                                "surface-friction=%.2f; confirmed-ticks=%d",
+                        "server speed envelope exceeded; residual=%.3f; observed=%.3f; predicted=%.3f; " +
+                                "limit=%.3f; surface-friction=%.2f; samples=%d",
                         frictionResidual, horizontalDistance, predictedCarry, absoluteEnvelope,
                         slipperiness, state.speedSamples);
                 state.speedSamples = 0;
             }
 
-            // Model C: vertical gravity/drag consistency, shared by Fly and
-            // Spider-style checks so the same motion trace is not scored twice.
+            // Model B: gravity/drag residual and geometric side-wall contact.
             double predictedVertical = (state.lastVerticalDelta - GRAVITY) * AIR_DRAG;
             double gravityError = Math.abs(dy - predictedVertical);
-            boolean unsupportedHover = state.airTicks >= 5
+            boolean inWater = player.isSwimming() || player.isTouchingWater();
+            boolean unsupportedHover = !inWater && state.airTicks >= 5
                     && dy >= -0.02D && dy <= 0.025D
                     && gravityError >= 0.065D;
-            boolean unsupportedAscent = state.airTicks >= 5
+            boolean unsupportedAscent = !inWater && state.airTicks >= 5
                     && dy > 0.08D && state.lastVerticalDelta > 0.08D
                     && gravityError >= 0.065D;
             boolean verticalOutlier = unsupportedHover || unsupportedAscent;
@@ -318,10 +298,9 @@ public final class UnifiedDetectionEngine {
             state.flySamples = verticalOutlier
                     ? Math.min(32, state.flySamples + 1)
                     : Math.max(0, state.flySamples - 1);
-
             if (state.flySamples >= REQUIRED_FLY_SAMPLES
-                    && System.nanoTime() - state.lastFlyReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
-                state.lastFlyReport = System.nanoTime();
+                    && now - state.lastFlyReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
+                state.lastFlyReport = now;
                 flyReport = true;
                 flyEvidence = String.format(Locale.ROOT,
                         "vertical-model residual=%.3f; dy=%.3f; predicted=%.3f; air-ticks=%d; samples=%d",
@@ -329,34 +308,125 @@ public final class UnifiedDetectionEngine {
                 state.flySamples = 0;
             }
 
-            boolean unsupportedWallAscent = player.horizontalCollision
-                    && !player.isClimbing()
-                    && dy >= 0.12D && dy <= 0.75D
-                    && gravityError >= 0.055D;
+            boolean wallContact = player.horizontalCollision || hasHorizontalWallContact(world, player);
+            boolean unsupportedWallAscent = BaranConfig.isSpiderCheckEnabled()
+                    && MovementEvidencePolicy.unsupportedWallAscent(
+                            wallContact, player.isClimbing(), dy, gravityError);
             state.wallSamples = unsupportedWallAscent
                     ? Math.min(32, state.wallSamples + 1)
                     : Math.max(0, state.wallSamples - 1);
-
             if (state.wallSamples >= REQUIRED_WALL_SAMPLES
-                    && System.nanoTime() - state.lastWallReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
-                state.lastWallReport = System.nanoTime();
+                    && now - state.lastWallReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
+                state.lastWallReport = now;
                 wallReport = true;
                 wallEvidence = String.format(Locale.ROOT,
-                        "wall-contact ascent; dy=%.3f; gravity-residual=%.3f; samples=%d",
-                        dy, gravityError, state.wallSamples);
+                        "unsupported ascent beside solid wall; dy=%.3f; gravity-residual=%.3f; " +
+                                "geometric-wall-contact=%s; samples=%d",
+                        dy, gravityError, wallContact, state.wallSamples);
                 state.wallSamples = 0;
             }
 
-            state.lastHorizontalSpeed = horizontalDistance;
-            state.lastVerticalDelta = dy;
-            state.lastPosition = position;
-            state.lastWorld = world;
+            // Model C: cobweb contact. Vanilla web slowdown is checked directly
+            // against the server's block overlap and accepted displacement.
+            boolean insideCobweb = BaranConfig.isNoWebCheckEnabled()
+                    && intersectsCobweb(world, player.getBoundingBox());
+            state.webTicks = insideCobweb ? Math.min(1200, state.webTicks + 1) : 0;
+            boolean webImpulse = state.webTicks <= 3
+                    && (velocitySquared > 1.0D
+                    || Math.abs(horizontalDistance - state.lastHorizontalSpeed) > 0.45D);
+            boolean noWebOutlier = MovementEvidencePolicy.noWebMovement(
+                    insideCobweb, state.webTicks, horizontalDistance, dy, webImpulse);
+            state.noWebSamples = noWebOutlier
+                    ? Math.min(32, state.noWebSamples + 1)
+                    : Math.max(0, state.noWebSamples - 1);
+            if (state.noWebSamples >= REQUIRED_NOWEB_SAMPLES
+                    && now - state.lastNoWebReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
+                state.lastNoWebReport = now;
+                noWebReport = true;
+                noWebEvidence = String.format(Locale.ROOT,
+                        "movement exceeded vanilla cobweb slowdown; web-ticks=%d; horizontal=%.3f; " +
+                                "vertical=%.3f; samples=%d",
+                        state.webTicks, horizontalDistance, dy, state.noWebSamples);
+                state.noWebSamples = 0;
+            }
+
+            // Phase/collision penetration remains a separate review signal.
+            boolean penetrating = !world.isBlockSpaceEmpty(player, player.getBoundingBox());
+            state.phaseSamples = penetrating ? Math.min(32, state.phaseSamples + 1) : 0;
+            if (state.phaseSamples >= 4
+                    && now - state.lastPhaseReport >= 2_500_000_000L) {
+                state.lastPhaseReport = now;
+                phaseReport = true;
+                phaseEvidence = String.format(Locale.ROOT,
+                        "player bounding box intersects block collision space for %d consecutive samples",
+                        state.phaseSamples);
+            }
+
+            boolean pendingSpeedExcess = BaranConfig.isSpeedCheckEnabled()
+                    && horizontalDistance > absoluteEnvelope + 0.12D;
+            boolean pendingNoWebMovement = insideCobweb && state.webTicks >= 1
+                    && (horizontalDistance > 0.16D || Math.abs(dy) > 0.10D);
+            boolean suspiciousMovement = pendingSpeedExcess || unsupportedWallAscent
+                    || pendingNoWebMovement || noWebOutlier || verticalOutlier;
+            if (!suspiciousMovement) {
+                state.lastSafePosition = position;
+            }
+
+            // A confirmed native movement check triggers a small, server-side
+            // setback. This is separate from auto-ban and is configurable.
+            if (BaranConfig.isMovementSetbackEnabled()
+                    && (speedReport || wallReport || noWebReport)) {
+                setbackPosition = state.lastSafePosition != null ? state.lastSafePosition : state.lastPosition;
+                state.resetMotion(setbackPosition, world);
+            } else {
+                state.lastHorizontalSpeed = horizontalDistance;
+                state.lastVerticalDelta = dy;
+                state.lastPosition = position;
+                state.lastWorld = world;
+            }
         }
 
-        if (speedReport) submit(player, "Physics_Speed", speedEvidence);
-        if (flyReport) submit(player, "Physics_Fly", flyEvidence);
-        if (wallReport) submit(player, "Physics_Spider", wallEvidence);
+        if (setbackPosition != null) {
+            applyMovementSetback(player, setbackPosition);
+        }
+        if (speedReport) submit(player, "Physics_Speed", speedEvidence + (setbackPosition == null ? "" : "; setback=applied"));
+        if (flyReport) submit(player, "Physics_Fly", flyEvidence + (setbackPosition == null ? "" : "; setback=applied"));
+        if (wallReport) submit(player, "Physics_Spider", wallEvidence + (setbackPosition == null ? "" : "; setback=applied"));
+        if (noWebReport) submit(player, "Physics_NoWeb", noWebEvidence + (setbackPosition == null ? "" : "; setback=applied"));
         if (phaseReport) submit(player, "Phase", phaseEvidence);
+    }
+
+    private static boolean hasHorizontalWallContact(ServerWorld world, ServerPlayerEntity player) {
+        Box box = player.getBoundingBox();
+        double epsilon = 0.035D;
+        return !world.isBlockSpaceEmpty(player, box.offset(epsilon, 0.0D, 0.0D))
+                || !world.isBlockSpaceEmpty(player, box.offset(-epsilon, 0.0D, 0.0D))
+                || !world.isBlockSpaceEmpty(player, box.offset(0.0D, 0.0D, epsilon))
+                || !world.isBlockSpaceEmpty(player, box.offset(0.0D, 0.0D, -epsilon));
+    }
+
+    private static boolean intersectsCobweb(ServerWorld world, Box box) {
+        int minX = MathHelper.floor(box.minX + 1.0E-5D);
+        int minY = MathHelper.floor(box.minY + 1.0E-5D);
+        int minZ = MathHelper.floor(box.minZ + 1.0E-5D);
+        int maxX = MathHelper.floor(box.maxX - 1.0E-5D);
+        int maxY = MathHelper.floor(box.maxY - 1.0E-5D);
+        int maxZ = MathHelper.floor(box.maxZ - 1.0E-5D);
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    if (world.getBlockState(new BlockPos(x, y, z)).isOf(Blocks.COBWEB)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void applyMovementSetback(ServerPlayerEntity player, Vec3d position) {
+        if (position == null || player.networkHandler == null) return;
+        player.networkHandler.requestTeleport(
+                position.x, position.y, position.z, player.getYaw(), player.getPitch());
+        player.setVelocity(Vec3d.ZERO);
     }
 
     private static boolean movementEligible(ServerPlayerEntity player) {
@@ -366,8 +436,6 @@ public final class UnifiedDetectionEngine {
                 && !player.isSpectator()
                 && !player.getAbilities().allowFlying
                 && !player.isGliding()
-                && !player.isSwimming()
-                && !player.isTouchingWater()
                 && !player.isClimbing()
                 && !player.hasVehicle()
                 && !player.isSleeping()
@@ -383,6 +451,14 @@ public final class UnifiedDetectionEngine {
 
     private static Classification classify(String source) {
         String name = source.toLowerCase(Locale.ROOT);
+        if (name.equals("physics_speed") || name.equals("physics_spider")
+                || name.equals("physics_noweb") || name.equals("physics_fly")) {
+            String family = name.contains("speed") ? "horizontal-friction"
+                    : name.contains("spider") ? "wall-collision"
+                    : name.contains("noweb") ? "web-contact" : "vertical-physics";
+            return new Classification(Domain.MOVEMENT, family, 2.50D);
+        }
+
         if (name.contains("badpacket") || name.contains("packetsequence")
                 || name.contains("invalidpacket") || name.contains("protocol")) {
             return new Classification(Domain.PROTOCOL, "packet-sequence", 1.20D);
@@ -439,11 +515,11 @@ public final class UnifiedDetectionEngine {
             return new Classification(Domain.MOVEMENT, family, weight);
         }
 
+        if (name.contains("noweb") || name.contains("webmove")) {
+            return new Classification(Domain.MOVEMENT, "web-contact", 1.45D);
+        }
         if (name.contains("nofall") || name.contains("groundspoof")) {
             return new Classification(Domain.MOVEMENT, "vertical-physics", 1.20D);
-        }
-        if (name.contains("noweb") || name.contains("webmove")) {
-            return new Classification(Domain.MOVEMENT, "fluid-contact", 1.15D);
         }
         if (name.contains("inventory") || name.contains("fastuse") || name.contains("fastheal")) {
             return new Classification(Domain.PROTOCOL, "item-interaction-sequence", 1.10D);
@@ -474,7 +550,7 @@ public final class UnifiedDetectionEngine {
             case MOVEMENT -> {
                 requiredFamilies = 2;
                 threshold = 2.35D;
-                repeatedThreshold = 3;
+                repeatedThreshold = 2;
             }
             case COMBAT -> {
                 requiredFamilies = 2;
@@ -499,10 +575,12 @@ public final class UnifiedDetectionEngine {
             default -> throw new IllegalStateException("Unknown detection domain " + domain);
         }
 
-        double repeatBonus = domain == Domain.INTERACTION ? 0.20D : 0.95D;
+        double repeatBonus = (domain == Domain.INTERACTION || domain == Domain.MOVEMENT) ? 0.20D : 0.95D;
         boolean independentAgreement = families.size() >= requiredFamilies && score >= threshold;
         boolean sustainedSingleSource = maxRepeats >= repeatedThreshold && score >= threshold + repeatBonus;
-        return new Evaluation(independentAgreement || sustainedSingleSource,
+        boolean highConfidenceNativeMovement = domain == Domain.MOVEMENT
+                && history.stream().anyMatch(observation -> observation.weight >= 2.35D);
+        return new Evaluation(independentAgreement || sustainedSingleSource || highConfidenceNativeMovement,
                 score, families.size(), sources, history);
     }
 
@@ -535,6 +613,7 @@ public final class UnifiedDetectionEngine {
 
         private ServerWorld lastWorld;
         private Vec3d lastPosition;
+        private Vec3d lastSafePosition;
         private double lastHorizontalSpeed;
         private double lastVerticalDelta;
         private int airTicks;
@@ -542,11 +621,14 @@ public final class UnifiedDetectionEngine {
         private int flySamples;
         private int wallSamples;
         private int speedSamples;
+        private int noWebSamples;
+        private int webTicks;
         private int phaseSamples;
         private long lastPhaseReport;
         private long lastFlyReport;
         private long lastWallReport;
         private long lastSpeedReport;
+        private long lastNoWebReport;
 
         private PlayerState() {
             for (Domain domain : Domain.values()) {
@@ -557,6 +639,7 @@ public final class UnifiedDetectionEngine {
 
         private void resetMotion(Vec3d position, ServerWorld world) {
             lastPosition = position;
+            lastSafePosition = position;
             lastWorld = world;
             lastHorizontalSpeed = 0.0D;
             lastVerticalDelta = 0.0D;
@@ -565,6 +648,8 @@ public final class UnifiedDetectionEngine {
             flySamples = 0;
             wallSamples = 0;
             speedSamples = 0;
+            noWebSamples = 0;
+            webTicks = 0;
             phaseSamples = 0;
         }
     }

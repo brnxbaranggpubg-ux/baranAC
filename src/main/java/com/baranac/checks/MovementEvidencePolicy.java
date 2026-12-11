@@ -1,32 +1,21 @@
 package com.baranac.checks;
 
-/**
- * Small, deterministic gates for server-authoritative movement evidence.
- * These rules are intentionally fed accepted server positions, not client module
- * state or client-provided labels.
- */
-public final class MovementEvidencePolicy {
+/** Deterministic gates for server-authoritative movement evidence. */
+final class MovementEvidencePolicy {
     private MovementEvidencePolicy() {}
 
-    static boolean speedOutlier(double observed, double predictedResidual, double absoluteEnvelope,
-                                boolean enoughContext, boolean possibleImpulse,
-                                boolean horizontalCollision, boolean specialSurface) {
-        double residualLimit = specialSurface ? 0.12D : 0.065D;
-        return enoughContext
-                && !possibleImpulse
-                && !horizontalCollision
-                && observed > 0.34D
-                && observed > absoluteEnvelope
-                && predictedResidual > residualLimit;
+    static boolean speedOutlier(double observed, double absoluteEnvelope,
+                                boolean enoughContext) {
+        // Sustained excess over the vanilla envelope must be sufficient on its
+        // own; direction changes and wall contact must not suppress the check.
+        double requiredExcess = Math.max(0.52D, absoluteEnvelope + 0.12D);
+        return enoughContext && observed > requiredExcess;
     }
 
     static boolean unsupportedWallAscent(boolean wallContact, boolean climbing,
                                          double verticalDelta, double gravityResidual) {
-        return wallContact
-                && !climbing
-                && verticalDelta >= 0.08D
-                && verticalDelta <= 0.75D
-                && gravityResidual >= 0.045D;
+        return wallContact && !climbing && verticalDelta >= 0.08D
+                && verticalDelta <= 0.75D && gravityResidual >= 0.045D;
     }
 
     static boolean noWebMovement(boolean insideCobweb, int consecutiveWebTicks,
