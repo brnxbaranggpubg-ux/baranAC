@@ -37,7 +37,7 @@ public abstract class ChunkDataMixin {
     @Shadow @Final @Mutable private byte[] sectionsData;
 
     @Inject(method = "<init>(Lnet/minecraft/world/chunk/WorldChunk;)V", at = @At("HEAD"))
-    private void baranac$clearPendingChunkData(WorldChunk chunk, CallbackInfo ci) {
+    private static void baranac$clearPendingChunkData(WorldChunk chunk, CallbackInfo ci) {
         // If a previous constructor aborted before TAIL, never reuse its bytes.
         PENDING_SECTION_DATA.remove();
     }

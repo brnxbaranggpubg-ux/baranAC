@@ -449,8 +449,9 @@ tasks.register('verifyReleaseVersion') {
             def chunkDataMixinSource = file('src/main/java/com/baranac/mixin/ChunkDataMixin.java').getText('UTF-8')
             if (!chunkDataMixinSource.contains('@Shadow @Final @Mutable private byte[] sectionsData;')
                     || !chunkDataMixinSource.contains('original.call(growableBuffer, chunk)')
-                    || !chunkDataMixinSource.contains('PENDING_SECTION_DATA.set(encodedSections)')) {
-                throw new GradleException('ChunkData dynamic buffer retry implementation is incomplete.')
+                    || !chunkDataMixinSource.contains('PENDING_SECTION_DATA.set(encodedSections)')
+                    || !chunkDataMixinSource.contains('private static void baranac$clearPendingChunkData')) {
+                throw new GradleException('ChunkData dynamic buffer retry or static constructor-HEAD injector implementation is incomplete.')
             }
             def noticeEntry = jarFile.getEntry('META-INF/THIRD_PARTY_NOTICES.md')
             if (noticeEntry == null) {
