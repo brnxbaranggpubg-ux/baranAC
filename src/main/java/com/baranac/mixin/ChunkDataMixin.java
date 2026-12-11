@@ -11,8 +11,6 @@ import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.packet.s2c.play.ChunkData;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.chunk.WorldChunk;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
@@ -25,14 +23,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Builds chunk section data in a growable buffer. ChunkData's vanilla backing
- * array is sized from palette estimates before each section is serialized.
- * If a compatible palette/Mixin changes the actual encoded size, a wrapped
- * fixed-capacity buffer can otherwise overflow before the packet is created.
+ * Retries chunk-section serialization with a growable buffer only if the
+ * vanilla estimate proves too small. Healthy chunk packets keep the original
+ * zero-copy path. The final sectionsData array is replaced only after a
+ * successful retry and contains exactly the bytes actually written.
  */
 @Mixin(ChunkData.class)
 public abstract class ChunkDataMixin {
-    private static final Logger BARANAC_LOGGER = LoggerFactory.getLogger("BaranAC/ChunkData");
     private static final int MAX_SECTION_DATA_CAPACITY = 4 * 1024 * 1024;
     private static final ThreadLocal<byte[]> PENDING_SECTION_DATA = new ThreadLocal<>();
 
@@ -46,36 +43,49 @@ public abstract class ChunkDataMixin {
     }
 
     @WrapMethod(method = "writeSections")
-    private static void baranac$writeSectionsToGrowableBuffer(
+    private static void baranac$retryWithGrowableBufferOnOverflow(
             PacketByteBuf originalBuffer, WorldChunk chunk, Operation<Void> original) {
         AntiXrayPacketContext.begin(chunk);
-
-        int originalWriterIndex = originalBuffer.writerIndex();
-        int initialCapacity = Math.max(originalBuffer.capacity(), 256);
-        int maxCapacity = Math.max(initialCapacity, MAX_SECTION_DATA_CAPACITY);
-        PacketByteBuf growableBuffer = new PacketByteBuf(
-                Unpooled.buffer(initialCapacity, maxCapacity));
+        int startWriterIndex = originalBuffer.writerIndex();
 
         try {
-            // Preserve any prefix already written by another compatible wrapper.
-            if (originalWriterIndex > 0) {
-                growableBuffer.writeBytes(originalBuffer, 0, originalWriterIndex);
-            }
+            try {
+                // Keep vanilla's normal fixed-buffer path when its size estimate is correct.
+                original.call(originalBuffer, chunk);
+                return;
+            } catch (IndexOutOfBoundsException capacityFailure) {
+                // Discard the partial first attempt before replaying the whole section payload.
+                originalBuffer.writerIndex(startWriterIndex);
 
-            // Invoke the complete wrapped chain against a growable buffer.
-            original.call(growableBuffer, chunk);
+                int initialCapacity = Math.max(originalBuffer.capacity(), 256);
+                long requestedMaximum = Math.max(
+                        (long) MAX_SECTION_DATA_CAPACITY,
+                        (long) initialCapacity + MAX_SECTION_DATA_CAPACITY);
+                int maxCapacity = (int) Math.min(Integer.MAX_VALUE - 8L, requestedMaximum);
 
-            int encodedLength = growableBuffer.writerIndex();
-            byte[] encodedSections = new byte[encodedLength];
-            growableBuffer.getBytes(0, encodedSections);
-            PENDING_SECTION_DATA.set(encodedSections);
+                PacketByteBuf growableBuffer = new PacketByteBuf(
+                        Unpooled.buffer(initialCapacity, maxCapacity));
+                try {
+                    // Preserve any prefix written by another compatible wrapper.
+                    if (startWriterIndex > 0) {
+                        growableBuffer.writeBytes(originalBuffer, 0, startWriterIndex);
+                    }
 
-            if (encodedLength != originalBuffer.capacity()) {
-                AntiXray.recordChunkSectionBufferResize(
-                        originalBuffer.capacity(), encodedLength, chunk.getPos().x, chunk.getPos().z);
+                    // Re-run the complete MixinExtras wrapper chain on a growable buffer.
+                    original.call(growableBuffer, chunk);
+
+                    int encodedLength = growableBuffer.writerIndex();
+                    byte[] encodedSections = new byte[encodedLength];
+                    growableBuffer.getBytes(0, encodedSections);
+                    PENDING_SECTION_DATA.set(encodedSections);
+
+                    AntiXray.recordChunkSectionBufferResize(
+                            originalBuffer.capacity(), encodedLength, chunk.getPos().x, chunk.getPos().z);
+                } finally {
+                    growableBuffer.release();
+                }
             }
         } finally {
-            growableBuffer.release();
             AntiXrayPacketContext.end();
         }
     }
