@@ -1,3 +1,14 @@
+## BaranAC 0.1.0-alpha.34
+
+- Replace the fixed-size `ChunkData.writeSections` output buffer with a growable buffer capped at Minecraft's 2 MiB chunk-section payload limit for Minecraft 1.21.4 chunk section payloads.
+- Capture the actual bytes written and replace `ChunkData.sectionsData` after construction, so the packet length reflects the real serialized section payload rather than the precomputed palette estimate.
+- Keep the chunk context in a `try/finally` scope and preserve already-written prefix bytes when wrapping the section writer.
+- Route sanitized palette serialization through the complete MixinExtras `Operation` chain instead of calling `PalettedContainer.writePacket` directly.
+- Add a rate-limited diagnostic when the actual section byte count differs from vanilla's estimate; expose the resize count in `/baranac status`.
+- Retain the exact palette-size check, fail-open palette fallback, and the single unified anti-cheat evidence path.
+
+Validation: Java 21 / Fabric 1.21.4 compilation, unit-test task, pinned dependency/license checks, refmap and JAR integrity checks. A live dedicated-server chunk-streaming reproduction is still required; this build has not yet been verified on the user's actual server.
+
 ## BaranAC 0.1.0-alpha.33
 
 - Keep Fabric API external and confirm the nested outer-JAR layout still contains only the pinned GrimAC provider.

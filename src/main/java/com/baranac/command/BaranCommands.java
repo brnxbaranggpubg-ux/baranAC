@@ -39,7 +39,8 @@ public final class BaranCommands {
                                             + " | AutoBan=" + BaranConfig.isAutoBanEnabled()
                                             + " | AntiXray=" + (BaranConfig.isEnabled() && BaranConfig.isAntiXrayEnabled())
                                             + " | XrayDetector=" + BaranConfig.isAntiXrayDetectionEnabled()
-                                            + " | ChunkPaletteFallbacks=" + AntiXray.getChunkPaletteFallbackCount()), false);
+                                            + " | ChunkPaletteFallbacks=" + AntiXray.getChunkPaletteFallbackCount()
+                                            + " | ChunkBufferResizes=" + AntiXray.getChunkSectionBufferResizeCount()), false);
                             return 1;
                         }))
                         .then(CommandManager.literal("reload").executes(ctx -> {

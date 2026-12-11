@@ -21,12 +21,13 @@ public abstract class ChunkSectionMixin {
     }
 
     /**
-     * WrapOperation preserves the original invocation chain so another mod's
-     * compatible wrapper can still run. A Redirect would replace that call
-     * site outright and is less composable with other chunk-packet mixins.
+     * Use the wrapped invocation for both masked and original palettes. This
+     * preserves compatible third-party MixinExtras wrappers instead of
+     * bypassing them with a direct method call.
      *
-     * Sanitization is fail-open: if building or writing the masked palette
-     * throws, restore the writer index and execute the original invocation.
+     * The chunk-level serializer now owns a growable output buffer, so its
+     * final byte array is based on actual bytes written rather than only on
+     * vanilla's precomputed palette size estimate.
      */
     @WrapOperation(method = "toPacket",
             at = @At(value = "INVOKE",
@@ -52,7 +53,7 @@ public abstract class ChunkSectionMixin {
         }
 
         try {
-            sanitized.writePacket(buf);
+            vanillaWrite.call(sanitized, buf);
         } catch (RuntimeException failure) {
             rollback(buf, writerIndex);
             AntiXray.recordChunkPaletteFallback(failure);
