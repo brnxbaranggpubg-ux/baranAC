@@ -306,6 +306,22 @@ tasks.register('verifyReleaseVersion') {
                     || !chunkSectionMappings.keySet().any { it.toString().contains('PalettedContainer;writePacket') }) {
                 throw new GradleException('Generated refmap is missing Minecraft 1.21.4 ChunkSection palette mappings.')
             }
+            def chunkDataMappings = mappings?.get('com/baranac/mixin/ChunkDataMixin')
+            if (chunkDataMappings == null
+                    || !chunkDataMappings.containsKey('writeSections')
+                    || !chunkDataMappings.containsKey('<init>(Lnet/minecraft/world/chunk/WorldChunk;)V')) {
+                throw new GradleException('Generated refmap is missing Minecraft 1.21.4 ChunkData constructor/writeSections mappings.')
+            }
+            def chunkDataMixinClass = jarFile.getEntry('com/baranac/mixin/ChunkDataMixin.class')
+            if (chunkDataMixinClass == null) {
+                throw new GradleException('Release JAR is missing the dynamic ChunkData serialization Mixin.')
+            }
+            def chunkDataMixinSource = file('src/main/java/com/baranac/mixin/ChunkDataMixin.java').getText('UTF-8')
+            if (!chunkDataMixinSource.contains('@Shadow @Final @Mutable private byte[] sectionsData;')
+                    || !chunkDataMixinSource.contains('original.call(growableBuffer, chunk)')
+                    || !chunkDataMixinSource.contains('PENDING_SECTION_DATA.set(encodedSections)')) {
+                throw new GradleException('ChunkData dynamic buffer retry implementation is incomplete.')
+            }
             def noticeEntry = jarFile.getEntry('META-INF/THIRD_PARTY_NOTICES.md')
             if (noticeEntry == null) {
                 throw new GradleException('Release JAR is missing third-party notices.')
