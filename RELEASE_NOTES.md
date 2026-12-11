@@ -1,3 +1,12 @@
+## BaranAC 0.1.0-alpha.35
+
+- Bundle Fabric API 0.119.4+1.21.4 in the BaranAC JAR so the server does not need a separate Fabric API installation.
+- Filter the Minecraft 26.x official-mappings modules out of the pinned GrimAC and PacketEvents multi-version JARs. Retain the Minecraft 1.21.x intermediary path for this Minecraft 1.21.4 / Java 21 release.
+- Extend release verification to inspect the embedded Fabric API identity/version and ensure the incompatible official-mappings providers are absent from the runtime metadata.
+- Keep GrimAC, PacketEvents and Conditional Mixin embedded in the single BaranAC JAR; no separate GrimAC or PacketEvents JAR is needed.
+
+Validation: Java 21 / Fabric 1.21.4 CI compilation, unit tests, nested JAR metadata checks, embedded license notices, source provenance and refmap verification. Live dedicated-server loading on the target server is still required.
+
 ## BaranAC 0.1.0-alpha.34
 
 - Replace the fixed-size `ChunkData.writeSections` output buffer with a growable buffer capped at Minecraft's 2 MiB chunk-section payload limit for Minecraft 1.21.4 chunk section payloads.
