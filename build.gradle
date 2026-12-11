@@ -17,9 +17,10 @@ dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    // Compile against Fabric API, but require it as a normal server mod at runtime.
-    // Do not Jar-in-Jar the aggregate API: servers commonly already install it.
+    // Compile against and bundle Fabric API so the server needs only the BaranAC JAR.
+    // Fabric Loader resolves the nested mod and its own nested API modules.
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    include "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
@@ -55,6 +56,34 @@ def parseNestedJson = { byte[] archiveBytes, String entryName ->
     )
 }
 
+// Rewrite a nested ZIP/JAR while preserving every entry not explicitly filtered.
+// A null transformer result omits the entry from the output archive.
+def rewriteZipArchive = { byte[] archiveBytes, Closure transformEntry ->
+    def output = new java.io.ByteArrayOutputStream()
+    def inputZip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archiveBytes))
+    def outputZip = new java.util.zip.ZipOutputStream(output)
+    try {
+        java.util.zip.ZipEntry entry
+        while ((entry = inputZip.nextEntry) != null) {
+            byte[] entryBytes = inputZip.readAllBytes()
+            byte[] rewrittenBytes = transformEntry.call(entry.name, entryBytes)
+            if (rewrittenBytes != null) {
+                def rewrittenEntry = new java.util.zip.ZipEntry(entry.name)
+                if (entry.time >= 0) rewrittenEntry.time = entry.time
+                if (entry.comment != null) rewrittenEntry.comment = entry.comment
+                outputZip.putNextEntry(rewrittenEntry)
+                outputZip.write(rewrittenBytes)
+                outputZip.closeEntry()
+            }
+            inputZip.closeEntry()
+        }
+    } finally {
+        inputZip.close()
+        outputZip.close()
+    }
+    output.toByteArray()
+}
+
 sourceSets.main.resources.srcDir(generatedResources)
 
 tasks.register('downloadGrimFabric') {
@@ -87,9 +116,96 @@ tasks.register('downloadGrimFabric') {
         if (!hash.equalsIgnoreCase(selectedFile.hashes.sha512.toString())) {
             throw new GradleException('GrimAC SHA-512 verification failed.')
         }
+        // This BaranAC artifact targets Minecraft 1.21.4 / Java 21 only.
+        // GrimAC and PacketEvents currently publish a multi-version aggregator
+        // that also nests official-mappings Minecraft 26.x modules. Fabric Loader
+        // sees those nested mods before selecting a platform and rejects Java 21.
+        // Remove those 26.x-only variants while preserving the 1.21.x intermediary
+        // providers and all shared libraries.
+        def grimOfficialPath = grimFabricMetadata.jars?.find {
+            it.file?.toString()?.contains('grimac-fabric-official-')
+        }?.file?.toString()
+        if (grimOfficialPath == null) {
+            throw new GradleException('Pinned GrimAC JAR is missing its expected 26.x official-mappings module; re-audit the runtime filter.')
+        }
+
+        def packetEventsPath = grimFabricMetadata.jars?.find {
+            it.file?.toString()?.contains('packetevents-fabric-2.14.1+addb80e-SNAPSHOT.jar')
+        }?.file?.toString()
+        if (packetEventsPath == null) {
+            throw new GradleException('Pinned GrimAC JAR is missing the expected PacketEvents provider.')
+        }
+        byte[] packetEventsBytes = readNestedZipEntry(bytes, packetEventsPath)
+        def packetEventsMetadata = parseNestedJson(packetEventsBytes, 'fabric.mod.json')
+        if (packetEventsMetadata.id != 'packetevents'
+                || packetEventsMetadata.version?.toString() != '2.14.1+addb80e-SNAPSHOT') {
+            throw new GradleException('Unexpected PacketEvents provider identity/version before compatibility filtering.')
+        }
+        def packetEventsOfficialPath = packetEventsMetadata.jars?.find {
+            it.file?.toString()?.contains('packetevents-fabric-official-')
+        }?.file?.toString()
+        if (packetEventsOfficialPath == null) {
+            throw new GradleException('Pinned PacketEvents JAR is missing its expected 26.x official-mappings module; re-audit the runtime filter.')
+        }
+        // Confirm both entries exist before changing either manifest.
+        readNestedZipEntry(bytes, grimOfficialPath)
+        readNestedZipEntry(packetEventsBytes, packetEventsOfficialPath)
+
+        def filteredPacketEventsMetadata = new groovy.json.JsonSlurper().parseText(
+            groovy.json.JsonOutput.toJson(packetEventsMetadata)
+        )
+        filteredPacketEventsMetadata.jars = (packetEventsMetadata.jars ?: []).findAll {
+            it.file?.toString() != packetEventsOfficialPath
+        }
+        byte[] filteredPacketEventsBytes = rewriteZipArchive(packetEventsBytes) { entryName, entryBytes ->
+            if (entryName == packetEventsOfficialPath) {
+                return null
+            }
+            if (entryName == 'fabric.mod.json') {
+                return groovy.json.JsonOutput.prettyPrint(
+                    groovy.json.JsonOutput.toJson(filteredPacketEventsMetadata)
+                ).getBytes('UTF-8')
+            }
+            return entryBytes
+        }
+        def checkedPacketEventsMetadata = parseNestedJson(filteredPacketEventsBytes, 'fabric.mod.json')
+        if (checkedPacketEventsMetadata.jars?.any {
+            it.file?.toString()?.contains('packetevents-fabric-official-')
+        }) {
+            throw new GradleException('PacketEvents 26.x official-mappings module remained in the filtered runtime metadata.')
+        }
+
+        def filteredGrimMetadata = new groovy.json.JsonSlurper().parseText(
+            groovy.json.JsonOutput.toJson(grimFabricMetadata)
+        )
+        filteredGrimMetadata.jars = (grimFabricMetadata.jars ?: []).findAll {
+            it.file?.toString() != grimOfficialPath
+        }
+        byte[] filteredGrimBytes = rewriteZipArchive(bytes) { entryName, entryBytes ->
+            if (entryName == grimOfficialPath) {
+                return null
+            }
+            if (entryName == packetEventsPath) {
+                return filteredPacketEventsBytes
+            }
+            if (entryName == 'fabric.mod.json') {
+                return groovy.json.JsonOutput.prettyPrint(
+                    groovy.json.JsonOutput.toJson(filteredGrimMetadata)
+                ).getBytes('UTF-8')
+            }
+            return entryBytes
+        }
+
+        def filteredGrimCheck = parseNestedJson(filteredGrimBytes, 'fabric.mod.json')
+        if (filteredGrimCheck.jars?.any {
+            it.file?.toString()?.contains('grimac-fabric-official-')
+        }) {
+            throw new GradleException('GrimAC 26.x official-mappings module remained in the filtered runtime metadata.')
+        }
+
         def output = generatedResources.get().dir('META-INF/jars').asFile
         output.mkdirs()
-        new File(output, 'grimac-fabric.jar').bytes = bytes
+        new File(output, 'grimac-fabric.jar').bytes = filteredGrimBytes
         def meta = generatedResources.get().dir('META-INF/baranac').asFile
         meta.mkdirs()
         new File(meta, 'grim-version.txt').text = """GrimAC: ${compatible.version_number}
@@ -101,11 +217,13 @@ SHA-512: ${hash}
 Source commit: ${sourceCommit}
 Source: https://github.com/GrimAnticheat/Grim/tree/${sourceCommit}
 License: ${grimFabricMetadata.license} (embedded Fabric metadata)
+Runtime filter: removed the Minecraft 26.x official-mappings provider; retained the 1.21.x intermediary provider.
 """
         new File(meta, 'packetevents-version.txt').text = """PacketEvents Fabric: 2.14.1+addb80e-SNAPSHOT
 License: GPL-3.0
 Source commit: addb80e313880cf58fb0c1a32bb8062996166796
 Source: https://github.com/GrimAnticheat/packetevents/tree/addb80e313880cf58fb0c1a32bb8062996166796
+Runtime filter: removed the Minecraft 26.x official-mappings provider; retained intermediary modules including the Minecraft 1.21.1 compatibility module used by Minecraft 1.21.4.
 """
         new File(meta, 'conditional-mixin-version.txt').text = """Conditional Mixin Fabric: 0.6.4
 License: LGPL-3.0-only
@@ -156,21 +274,27 @@ tasks.register('verifyReleaseVersion') {
             if (metadata.version?.toString() != expectedVersion) {
                 throw new GradleException("JAR metadata version ${metadata.version} does not match project version ${expectedVersion}.")
             }
-            if ((metadata.jars ?: []).size() != 1
-                    || metadata.jars[0]?.file?.toString() != 'META-INF/jars/grimac-fabric.jar') {
-                throw new GradleException('The outer BaranAC JAR must contain exactly one nested provider: GrimAC.')
+            def bundledJarPaths = (metadata.jars ?: []).collect { it.file?.toString() }
+            if (bundledJarPaths.size() != 2
+                    || !bundledJarPaths.any { it == 'META-INF/jars/grimac-fabric.jar' }
+                    || !bundledJarPaths.any { it?.contains('fabric-api-') }) {
+                throw new GradleException('The outer BaranAC JAR must bundle exactly GrimAC and the Fabric API aggregate.')
             }
             if (metadata.environment != 'server') {
                 throw new GradleException("Expected a server-only mod, found environment=${metadata.environment}.")
             }
             if (!metadata.depends?.get('fabric-api')?.toString()?.startsWith('>=0.119.4')) {
-                throw new GradleException('fabric.mod.json must declare Fabric API >=0.119.4 as an external runtime dependency.')
+                throw new GradleException('fabric.mod.json must declare Fabric API >=0.119.4.')
             }
-            if (metadata.jars?.any { it.file?.toString()?.startsWith('META-INF/jars/fabric-api-') }) {
-                throw new GradleException('Fabric API must not be nested in the BaranAC release JAR.')
+            def fabricApiJarPath = bundledJarPaths.find { it?.contains('fabric-api-') }
+            if (fabricApiJarPath == null || jarFile.getEntry(fabricApiJarPath) == null) {
+                throw new GradleException('The release JAR is missing the nested Fabric API aggregate.')
             }
-            if (jarFile.getEntry('META-INF/jars/fabric-api-0.119.4+1.21.4.jar') != null) {
-                throw new GradleException('Unexpected embedded Fabric API aggregate JAR found in release.')
+            byte[] fabricApiBytes = jarFile.getInputStream(jarFile.getEntry(fabricApiJarPath)).bytes
+            def fabricApiMetadata = parseNestedJson(fabricApiBytes, 'fabric.mod.json')
+            if (fabricApiMetadata.id != 'fabric-api'
+                    || fabricApiMetadata.version?.toString() != project.fabric_version.toString()) {
+                throw new GradleException('Bundled Fabric API identity/version does not match the pinned 1.21.4 dependency.')
             }
             if (jarFile.getEntry('META-INF/jars/grimac-fabric.jar') == null) {
                 throw new GradleException('Release JAR is missing the verified GrimAC provider.')
@@ -197,6 +321,9 @@ tasks.register('verifyReleaseVersion') {
             if (grimMeta.id != 'grimac' || grimMeta.version?.toString() != '2.3.75-2771209' || grimMeta.license?.toString() != 'GPL-3.0') {
                 throw new GradleException('Unexpected GrimAC nested provider identity/version.')
             }
+            if (grimMeta.jars?.any { it.file?.toString()?.contains('grimac-fabric-official-') }) {
+                throw new GradleException('GrimAC Minecraft 26.x official-mappings provider must be filtered from the 1.21.4 release.')
+            }
             def packetEventsPath = grimMeta.jars?.find {
                 it.file?.toString()?.contains('packetevents-fabric-2.14.1+addb80e-SNAPSHOT.jar')
             }?.file?.toString()
@@ -209,6 +336,9 @@ tasks.register('verifyReleaseVersion') {
                     || packetEventsMeta.version?.toString() != '2.14.1+addb80e-SNAPSHOT'
                     || packetEventsMeta.license?.toString() != 'GPL-3.0') {
                 throw new GradleException('Embedded PacketEvents metadata differs from the pinned GPL-3.0 source.')
+            }
+            if (packetEventsMeta.jars?.any { it.file?.toString()?.contains('packetevents-fabric-official-') }) {
+                throw new GradleException('PacketEvents Minecraft 26.x official-mappings provider must be filtered from the 1.21.4 release.')
             }
             def conditionalMixinPath = packetEventsMeta.jars?.find {
                 it.file?.toString()?.contains('conditional-mixin-fabric-0.6.4.jar')
@@ -335,7 +465,7 @@ tasks.register('verifyReleaseVersion') {
         if (!overwriteFiles.isEmpty()) {
             throw new GradleException("Unexpected @Overwrite found in BaranAC source: ${overwriteFiles*.path}")
         }
-        logger.lifecycle("Verified server metadata, external Fabric API dependency, GrimAC, licenses, and 1.21.4 Mixin refmap in ${archive.name}.")
+        logger.lifecycle("Verified server metadata, bundled Fabric API, 1.21.4-only GrimAC/PacketEvents providers, licenses, and Mixin refmap in ${archive.name}.")
     }
 }
 

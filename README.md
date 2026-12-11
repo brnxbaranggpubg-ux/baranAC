@@ -84,7 +84,7 @@ BaranAC can run on a Fabric server configured for authenticated or offline-mode 
 - **PacketEvents Fabric 2.14.1+addb80e-SNAPSHOT**: a second GPL-3.0 component nested inside GrimAC. Its exact source commit [addb80e313880cf58fb0c1a32bb8062996166796](https://github.com/GrimAnticheat/packetevents/tree/addb80e313880cf58fb0c1a32bb8062996166796), license notice and matching source archive are also published.
 - **Conditional Mixin 0.6.4**: nested inside PacketEvents, LGPL-3.0-only. The release includes its license text and the source archive for commit [654fe54ef3bb47d7cc2a0d2769cbe255d3119f63](https://github.com/Fallen-Breath/conditional-mixin/tree/654fe54ef3bb47d7cc2a0d2769cbe255d3119f63).
 - **Cloud Fabric 2.0.0-beta.15**: bundled by GrimAC, MIT. Its published Fabric metadata requires Minecraft >=1.21.11 and Fabric Loader >=0.18.2, so this optional module is skipped on BaranAC's Minecraft 1.21.4 / Loader 0.16.10 baseline. GrimAC catches the missing Cloud bridge and disables only Grim's own command integration; Grim's movement/packet provider remains loaded. BaranAC's `/baranac` commands are independent.
-- **Fabric API 0.119.4+1.21.4**: compile-time API; **not bundled**. Install Fabric API as a separate server mod. BaranAC declares it as an external runtime dependency (minimum version `>=0.119.4`).
+- **Fabric API 0.119.4+1.21.4**: bundled inside the BaranAC JAR as a Jar-in-Jar runtime dependency. A separate Fabric API download is not required; Fabric Loader resolves the embedded API and its nested modules.
 - **BaranAC-native sensors**: unified movement predictor, combat telemetry, entity-hitbox range, block reach, scaffold and Anti-Xray.
 
 Uploaded Matrix, Vulcan, Spartan, Axyron, BloodAC, LightSirius and Ocean archives were reviewed for their calculation approaches, platform APIs and scope. Their Bukkit/Paper/Spigot/PacketEvents/ProtocolLib code, deobfuscated classes and third-party assets are not copied wholesale into this Fabric mod. Their useful defensive concepts informed independently written Fabric-side signal providers. See `SOURCES_REVIEW.md` and `AC_AUDIT_2026-12-08.md`.
@@ -120,7 +120,7 @@ Requires JDK 21, Gradle 8.12.1 and Fabric API 0.119.4+1.21.4 on the development 
 gradle --no-daemon clean build
 ```
 
-The build pins and verifies GrimAC 2.3.75-2771209, inspects the actual nested PacketEvents and Conditional Mixin binaries and their license metadata, checks that Fabric API is external rather than nested, validates the generated 1.21.4 Mixin refmap and verifies third-party notices. The build output is `build/libs/BaranAC-0.1.0-alpha.34.jar`. Each GitHub release publishes matching GrimAC, PacketEvents and Conditional Mixin source snapshots. See [`MIXIN_COMPATIBILITY_AUDIT_2026-12-09.md`](MIXIN_COMPATIBILITY_AUDIT_2026-12-09.md) for the exact 1.21.4 Mixin inventory and known optional Cloud command limitation. Read [`NESTED_DEPENDENCY_AUDIT_2026-12-09.md`](NESTED_DEPENDENCY_AUDIT_2026-12-09.md) for the recursive dependency/license inventory.
+The build pins and verifies GrimAC 2.3.75-2771209, filters the incompatible Minecraft 26.x official-mappings variants from the nested GrimAC/PacketEvents aggregators, inspects the remaining PacketEvents and Conditional Mixin binaries and their license metadata, verifies the embedded Fabric API aggregate, validates the generated 1.21.4 Mixin refmap and checks third-party notices. The build output is `build/libs/BaranAC-0.1.0-alpha.35.jar`. Each GitHub release publishes matching GrimAC, PacketEvents and Conditional Mixin source snapshots. See [`MIXIN_COMPATIBILITY_AUDIT_2026-12-09.md`](MIXIN_COMPATIBILITY_AUDIT_2026-12-09.md) for the exact 1.21.4 Mixin inventory and known optional Cloud command limitation. Read [`NESTED_DEPENDENCY_AUDIT_2026-12-09.md`](NESTED_DEPENDENCY_AUDIT_2026-12-09.md) for the recursive dependency/license inventory.
 
 **CI compilation, unit tests and JAR integrity checks do not replace live server testing.** Required tests include vanilla sprint/jump, speed effects, ice/slime/honey, knockback, piston/explosion movement, water/climbing/Elytra, high ping, legitimate PvP, reach/placement behavior, chunk streaming and MSPT under load. New native signals are review-first; automatic punishments should remain disabled until these tests are complete.
 
@@ -133,7 +133,7 @@ This artifact targets **Minecraft Java 1.21.4**, Fabric Loader and Java 21+. Via
 - PacketEvents: GPL-3.0; see `META-INF/licenses/LICENSE_PacketEvents` and its matching source archive.
 - Conditional Mixin: LGPL-3.0-only; see `META-INF/licenses/LICENSE_ConditionalMixin` and its matching source archive.
 - Cloud: MIT; see `META-INF/licenses/LICENSE_Cloud`. This bundled optional command adapter is not compatible with the 1.21.4 baseline in this GrimAC pin.
-- Fabric API: Apache-2.0; installed separately, not distributed inside BaranAC. See https://github.com/FabricMC/fabric.
+- Fabric API: Apache-2.0; bundled inside the BaranAC release JAR. See https://github.com/FabricMC/fabric.
 
 For the full third-party inventory, provenance and source references, read [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
