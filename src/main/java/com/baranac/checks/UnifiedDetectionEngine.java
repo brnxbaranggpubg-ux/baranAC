@@ -269,8 +269,8 @@ public final class UnifiedDetectionEngine {
 
             boolean speedOutlier = BaranConfig.isSpeedCheckEnabled()
                     && MovementEvidencePolicy.speedOutlier(
-                            horizontalDistance, frictionResidual, absoluteEnvelope,
-                            enoughContext, possibleImpulse, player.horizontalCollision, specialSurface);
+                            horizontalDistance, absoluteEnvelope,
+                            enoughContext, possibleImpulse, player.horizontalCollision);
             state.speedSamples = speedOutlier
                     ? Math.min(32, state.speedSamples + 1)
                     : Math.max(0, state.speedSamples - 1);
@@ -291,10 +291,11 @@ public final class UnifiedDetectionEngine {
             // Model B: gravity/drag residual and geometric side-wall contact.
             double predictedVertical = (state.lastVerticalDelta - GRAVITY) * AIR_DRAG;
             double gravityError = Math.abs(dy - predictedVertical);
-            boolean unsupportedHover = state.airTicks >= 5
+            boolean inWater = player.isSwimming() || player.isTouchingWater();
+            boolean unsupportedHover = !inWater && state.airTicks >= 5
                     && dy >= -0.02D && dy <= 0.025D
                     && gravityError >= 0.065D;
-            boolean unsupportedAscent = state.airTicks >= 5
+            boolean unsupportedAscent = !inWater && state.airTicks >= 5
                     && dy > 0.08D && state.lastVerticalDelta > 0.08D
                     && gravityError >= 0.065D;
             boolean verticalOutlier = unsupportedHover || unsupportedAscent;
@@ -366,7 +367,12 @@ public final class UnifiedDetectionEngine {
                         state.phaseSamples);
             }
 
-            boolean suspiciousMovement = speedOutlier || unsupportedWallAscent || noWebOutlier || verticalOutlier;
+            boolean pendingSpeedExcess = BaranConfig.isSpeedCheckEnabled()
+                    && horizontalDistance > absoluteEnvelope + 0.12D;
+            boolean pendingNoWebMovement = insideCobweb && state.webTicks >= 1
+                    && (horizontalDistance > 0.16D || Math.abs(dy) > 0.10D);
+            boolean suspiciousMovement = pendingSpeedExcess || unsupportedWallAscent
+                    || pendingNoWebMovement || noWebOutlier || verticalOutlier;
             if (!suspiciousMovement) {
                 state.lastSafePosition = position;
             }
@@ -435,8 +441,6 @@ public final class UnifiedDetectionEngine {
                 && !player.isSpectator()
                 && !player.getAbilities().allowFlying
                 && !player.isGliding()
-                && !player.isSwimming()
-                && !player.isTouchingWater()
                 && !player.isClimbing()
                 && !player.hasVehicle()
                 && !player.isSleeping()
