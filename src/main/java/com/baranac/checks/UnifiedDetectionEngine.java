@@ -261,8 +261,10 @@ public final class UnifiedDetectionEngine {
             Vec3d serverVelocity = player.getVelocity();
             double velocitySquared = serverVelocity.x * serverVelocity.x
                     + serverVelocity.z * serverVelocity.z;
-            boolean possibleImpulse = velocitySquared > 0.36D
-                    || Math.abs(horizontalDistance - state.lastHorizontalSpeed) > 0.22D;
+            // Treat only a sudden displacement change as possible impulse;
+            // a sustained high velocity must remain eligible for Speed detection.
+            boolean possibleImpulse =
+                    Math.abs(horizontalDistance - state.lastHorizontalSpeed) > 0.22D;
             boolean enoughContext = state.airTicks >= 3 || state.groundedTicks >= 3;
 
             boolean speedOutlier = BaranConfig.isSpeedCheckEnabled()
