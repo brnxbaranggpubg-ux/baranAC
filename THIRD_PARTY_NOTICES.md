@@ -58,7 +58,7 @@ This Cloud Fabric module is part of the GrimAC nested dependency tree. Its embed
 - Component: Fabric API `0.119.4+1.21.4` (compile-time API baseline)
 - License: Apache-2.0
 - Source: https://github.com/FabricMC/fabric
-- Runtime distribution: **not bundled** inside BaranAC. Install Fabric API as a separate server mod. BaranAC declares an external runtime dependency with minimum version `>=0.119.4`.
+- Runtime distribution: **bundled** inside the BaranAC release JAR at `META-INF/jars/fabric-api-0.119.4+1.21.4.jar` as a Jar-in-Jar aggregate. Fabric Loader resolves its nested API modules; a separate Fabric API installation is not required. The outer BaranAC metadata retains the minimum runtime dependency `>=0.119.4`.
 
 ## Additional nested libraries
 
