@@ -9,6 +9,7 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
@@ -402,12 +403,12 @@ public final class UnifiedDetectionEngine {
     }
 
     private static boolean intersectsCobweb(ServerWorld world, Box box) {
-        int minX = BlockPos.ofFloored(box.minX + 1.0E-5D).getX();
-        int minY = BlockPos.ofFloored(box.minY + 1.0E-5D).getY();
-        int minZ = BlockPos.ofFloored(box.minZ + 1.0E-5D).getZ();
-        int maxX = BlockPos.ofFloored(box.maxX - 1.0E-5D).getX();
-        int maxY = BlockPos.ofFloored(box.maxY - 1.0E-5D).getY();
-        int maxZ = BlockPos.ofFloored(box.maxZ - 1.0E-5D).getZ();
+        int minX = MathHelper.floor(box.minX + 1.0E-5D);
+        int minY = MathHelper.floor(box.minY + 1.0E-5D);
+        int minZ = MathHelper.floor(box.minZ + 1.0E-5D);
+        int maxX = MathHelper.floor(box.maxX - 1.0E-5D);
+        int maxY = MathHelper.floor(box.maxY - 1.0E-5D);
+        int maxZ = MathHelper.floor(box.maxZ - 1.0E-5D);
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
