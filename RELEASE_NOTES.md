@@ -1,6 +1,6 @@
 ## BaranAC 0.1.0-alpha.34
 
-- Replace the fixed-size `ChunkData.writeSections` output buffer with a growable buffer capped at 4 MiB for Minecraft 1.21.4 chunk section payloads.
+- Replace the fixed-size `ChunkData.writeSections` output buffer with a growable buffer capped at Minecraft's 2 MiB chunk-section payload limit for Minecraft 1.21.4 chunk section payloads.
 - Capture the actual bytes written and replace `ChunkData.sectionsData` after construction, so the packet length reflects the real serialized section payload rather than the precomputed palette estimate.
 - Keep the chunk context in a `try/finally` scope and preserve already-written prefix bytes when wrapping the section writer.
 - Route sanitized palette serialization through the complete MixinExtras `Operation` chain instead of calling `PalettedContainer.writePacket` directly.
