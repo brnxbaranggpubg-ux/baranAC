@@ -36,9 +36,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * Combat and interaction providers contribute their own rotation, target,
  * cadence, range and placement evidence to the same player state.
  *
- * This engine is review-first: it does not cancel packets, teleport players,
- * roll back blocks or punish directly. A unified domain result is sent to the
- * one PlayerViolationService output path.
+ * Confirmed native Speed, Spider and NoWeb movement violations can be set back
+ * to the last safe server position. All alerts and violation accounting still
+ * flow through the single PlayerViolationService path; auto-ban remains separate.
  */
 public final class UnifiedDetectionEngine {
     private static final long EVIDENCE_WINDOW_NANOS = 18_000_000_000L;
@@ -179,7 +179,9 @@ public final class UnifiedDetectionEngine {
     }
 
     public static String status() {
-        return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
+        return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; nativeMovement=Speed/Spider/NoWeb; setback="
+                + (BaranConfig.isMovementSetbackEnabled() ? "on" : "off")
+                + "; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
     }
 
     private static void onWorldTick(ServerWorld world) {
@@ -330,8 +332,9 @@ public final class UnifiedDetectionEngine {
             boolean insideCobweb = BaranConfig.isNoWebCheckEnabled()
                     && intersectsCobweb(world, player.getBoundingBox());
             state.webTicks = insideCobweb ? Math.min(1200, state.webTicks + 1) : 0;
-            boolean webImpulse = velocitySquared > 1.0D
-                    || Math.abs(horizontalDistance - state.lastHorizontalSpeed) > 0.45D;
+            boolean webImpulse = state.webTicks <= 3
+                    && (velocitySquared > 1.0D
+                    || Math.abs(horizontalDistance - state.lastHorizontalSpeed) > 0.45D);
             boolean noWebOutlier = MovementEvidencePolicy.noWebMovement(
                     insideCobweb, state.webTicks, horizontalDistance, dy, webImpulse);
             state.noWebSamples = noWebOutlier
@@ -368,7 +371,7 @@ public final class UnifiedDetectionEngine {
             // A confirmed native movement check triggers a small, server-side
             // setback. This is separate from auto-ban and is configurable.
             if (BaranConfig.isMovementSetbackEnabled()
-                    && (speedReport || wallReport || noWebReport || flyReport)) {
+                    && (speedReport || wallReport || noWebReport)) {
                 setbackPosition = state.lastSafePosition != null ? state.lastSafePosition : state.lastPosition;
                 state.resetMotion(setbackPosition, world);
             } else {
