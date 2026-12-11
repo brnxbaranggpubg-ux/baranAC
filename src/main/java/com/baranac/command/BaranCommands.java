@@ -37,6 +37,8 @@ public final class BaranCommands {
                                             + " | Speed/Simulation + NoSlow=" + (grimMeta && grimRuntime)
                                             + " | UnifiedEngine=" + UnifiedDetectionEngine.status()
                                             + " | AutoBan=" + BaranConfig.isAutoBanEnabled()
+                                            + " | NativeMovement=Speed/Spider/NoWeb"
+                                            + " | MovementSetback=" + BaranConfig.isMovementSetbackEnabled()
                                             + " | AntiXray=" + (BaranConfig.isEnabled() && BaranConfig.isAntiXrayEnabled())
                                             + " | XrayDetector=" + BaranConfig.isAntiXrayDetectionEnabled()
                                             + " | ChunkPaletteFallbacks=" + AntiXray.getChunkPaletteFallbackCount()
@@ -90,6 +92,9 @@ public final class BaranCommands {
                         .then(CommandManager.literal("autoban")
                                 .then(CommandManager.literal("on").executes(ctx -> setAutoBan(ctx.getSource(), true)))
                                 .then(CommandManager.literal("off").executes(ctx -> setAutoBan(ctx.getSource(), false))))
+                        .then(CommandManager.literal("setback")
+                                .then(CommandManager.literal("on").executes(ctx -> setMovementSetback(ctx.getSource(), true)))
+                                .then(CommandManager.literal("off").executes(ctx -> setMovementSetback(ctx.getSource(), false))))
                         .then(CommandManager.literal("antixray")
                                 .then(CommandManager.literal("on").executes(ctx -> setAntiXray(ctx.getSource(), true)))
                                 .then(CommandManager.literal("off").executes(ctx -> setAntiXray(ctx.getSource(), false))))
@@ -125,6 +130,17 @@ public final class BaranCommands {
             return 1;
         } catch (IOException e) {
             source.sendError(Text.literal("[BaranAC] X-ray dedektör ayarı kaydedilemedi: " + e.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int setMovementSetback(ServerCommandSource source, boolean enabled) {
+        try {
+            BaranConfig.setMovementSetbackEnabled(enabled);
+            source.sendFeedback(() -> Text.literal("[BaranAC] Hareket setback " + (enabled ? "açıldı." : "kapatıldı.")), false);
+            return 1;
+        } catch (IOException e) {
+            source.sendError(Text.literal("[BaranAC] Setback ayarı kaydedilemedi: " + e.getMessage()));
             return 0;
         }
     }
