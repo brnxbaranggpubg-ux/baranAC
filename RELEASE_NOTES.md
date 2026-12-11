@@ -1,3 +1,14 @@
+## BaranAC 0.1.0-alpha.38
+
+- Add a native NoWeb detector that checks server-side cobweb overlap and accepted movement after a short entry grace period.
+- Strengthen Spider detection with geometric wall-contact checks on all four horizontal sides, rather than relying solely on the horizontal-collision flag.
+- Tighten the Speed movement envelope and reduce the native movement sample/report delay.
+- Add a configurable setback that returns confirmed Speed, Spider or NoWeb movement to the last safe server position. This does not enable automatic bans.
+- Add deterministic JUnit policy tests for speed outliers, wall ascent and cobweb slowdown boundaries.
+- Add `/baranac setback on|off` and expose the movement checks in `/baranac status`.
+
+Validation: Java 21 / Fabric 1.21.4 compilation, unit tests, nested GrimAC/PacketEvents dependency verification, Mixin refmap verification and release JAR checks. Setback is server-side and configurable. A live test against the submitted client and a legitimate-movement false-positive pass remain required.
+
 ## BaranAC 0.1.0-alpha.37
 
 - Fix chunk packet encoding failure caused by the `ChunkBlockEntityDataAccess` bridge being declared inside the Mixin-owned `com.baranac.mixin.*` package.
