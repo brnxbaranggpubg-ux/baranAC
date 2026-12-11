@@ -24,6 +24,10 @@ public final class BaranConfig {
     private static volatile boolean scaffoldCheckEnabled = true;
     private static volatile boolean fastPlaceCheckEnabled = true;
     private static volatile boolean miningCheckEnabled = true;
+    private static volatile boolean movementSetbackEnabled = true;
+    private static volatile boolean speedCheckEnabled = true;
+    private static volatile boolean spiderCheckEnabled = true;
+    private static volatile boolean noWebCheckEnabled = true;
 
     private BaranConfig() {}
 
@@ -45,6 +49,10 @@ public final class BaranConfig {
             p.setProperty("checks.scaffold.enabled", "true");
             p.setProperty("checks.fast-place.enabled", "true");
             p.setProperty("checks.mining.enabled", "true");
+            p.setProperty("movement.setback.enabled", "true");
+            p.setProperty("checks.movement.speed.enabled", "true");
+            p.setProperty("checks.movement.spider.enabled", "true");
+            p.setProperty("checks.movement.noweb.enabled", "true");
             try (OutputStream out = Files.newOutputStream(FILE)) {
                 p.store(out, "BaranAC configuration. Auto-ban defaults to off.");
             }
@@ -64,6 +72,10 @@ public final class BaranConfig {
         scaffoldCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.scaffold.enabled", "true"));
         fastPlaceCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.fast-place.enabled", "true"));
         miningCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.mining.enabled", "true"));
+        movementSetbackEnabled = Boolean.parseBoolean(p.getProperty("movement.setback.enabled", "true"));
+        speedCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.speed.enabled", "true"));
+        spiderCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.spider.enabled", "true"));
+        noWebCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.noweb.enabled", "true"));
     }
 
     private static int parseInt(Properties p, String key, int fallback) {
@@ -104,6 +116,14 @@ public final class BaranConfig {
     public static boolean isScaffoldCheckEnabled() { return scaffoldCheckEnabled; }
     public static boolean isFastPlaceCheckEnabled() { return fastPlaceCheckEnabled; }
     public static boolean isMiningCheckEnabled() { return miningCheckEnabled; }
+    public static boolean isMovementSetbackEnabled() { return movementSetbackEnabled; }
+    public static boolean isSpeedCheckEnabled() { return speedCheckEnabled; }
+    public static boolean isSpiderCheckEnabled() { return spiderCheckEnabled; }
+    public static boolean isNoWebCheckEnabled() { return noWebCheckEnabled; }
+
+    public static void setMovementSetbackEnabled(boolean value) throws IOException {
+        update("movement.setback.enabled", Boolean.toString(value));
+    }
     public static boolean isEnabled() { return enabled; }
     public static int maxAttacksPerSecond() { return maxAttacksPerSecond; }
     public static long alertCooldownMillis() { return alertCooldownMillis; }
