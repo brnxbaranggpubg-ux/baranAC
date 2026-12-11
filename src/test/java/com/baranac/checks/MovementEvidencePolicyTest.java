@@ -6,15 +6,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MovementEvidencePolicyTest {
     @Test
-    void speedRequiresSustainedContextAndRejectsImpulseAndCollisionSamples() {
-        assertTrue(MovementEvidencePolicy.speedOutlier(
-                0.72D, 0.31D, 0.40D, true, false, false, false));
-        assertFalse(MovementEvidencePolicy.speedOutlier(
-                0.72D, 0.31D, 0.40D, false, false, false, false));
-        assertFalse(MovementEvidencePolicy.speedOutlier(
-                0.72D, 0.31D, 0.40D, true, true, false, false));
-        assertFalse(MovementEvidencePolicy.speedOutlier(
-                0.72D, 0.31D, 0.40D, true, false, true, false));
+    void speedRequiresSustainedExcessOverVanillaEnvelope() {
+        assertTrue(MovementEvidencePolicy.speedOutlier(0.72D, 0.40D, true));
+        assertFalse(MovementEvidencePolicy.speedOutlier(0.72D, 0.40D, false));
+        assertFalse(MovementEvidencePolicy.speedOutlier(0.60D, 0.50D, true));
     }
 
     @Test
