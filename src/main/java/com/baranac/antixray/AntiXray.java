@@ -43,6 +43,8 @@ public final class AntiXray {
     private static final Logger LOGGER = LoggerFactory.getLogger("BaranAC/AntiXray");
     private static final AtomicLong CHUNK_PALETTE_FALLBACKS = new AtomicLong();
     private static final AtomicLong LAST_FALLBACK_LOG_NANOS = new AtomicLong();
+    private static final AtomicLong CHUNK_SECTION_BUFFER_RESIZES = new AtomicLong();
+    private static final AtomicLong LAST_BUFFER_RESIZE_LOG_NANOS = new AtomicLong();
     private static final long FALLBACK_LOG_INTERVAL_NANOS = 30_000_000_000L;
 
     // Used only for single-block resync packets; chunk palettes use an existing local state.
@@ -303,6 +305,26 @@ public final class AntiXray {
 
     public static long getChunkPaletteFallbackCount() {
         return CHUNK_PALETTE_FALLBACKS.get();
+    }
+
+    /** Records when actual section bytes differ from vanilla's precomputed estimate. */
+    public static void recordChunkSectionBufferResize(
+            int estimatedBytes, int actualBytes, int chunkX, int chunkZ) {
+        if (estimatedBytes == actualBytes) return;
+
+        long count = CHUNK_SECTION_BUFFER_RESIZES.incrementAndGet();
+        long now = System.nanoTime();
+        long previous = LAST_BUFFER_RESIZE_LOG_NANOS.get();
+        if (now - previous >= FALLBACK_LOG_INTERVAL_NANOS
+                && LAST_BUFFER_RESIZE_LOG_NANOS.compareAndSet(previous, now)) {
+            LOGGER.warn(
+                    "Chunk section data used a different size than vanilla's estimate: estimatedBytes={}, actualBytes={}, chunk=({}, {}), resizeCount={}",
+                    estimatedBytes, actualBytes, chunkX, chunkZ, count);
+        }
+    }
+
+    public static long getChunkSectionBufferResizeCount() {
+        return CHUNK_SECTION_BUFFER_RESIZES.get();
     }
 
     private static double clamp(double value, double min, double max) {
