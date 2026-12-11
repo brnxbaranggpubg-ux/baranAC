@@ -22,15 +22,19 @@ See **[`UNIFIED_ENGINE_DESIGN.md`](UNIFIED_ENGINE_DESIGN.md)** for the detailed 
 
 ### Movement models
 
-The unified movement sampler compares the same server-observed movement trace against three independent calculations:
+The unified movement sampler compares the same server-observed movement trace against independent server-side models. Native checks now include Speed, Spider and NoWeb:
 
 1. **Horizontal friction/carry:** derives ground drag from the support block's slipperiness, uses airborne drag, and estimates acceleration allowance from the player's effective movement speed.
 2. **Absolute movement envelope:** independently bounds expected horizontal displacement with extra tolerance for special-friction surfaces and legitimate movement contexts.
-3. **Vertical gravity/drag:** compares vertical displacement with the vanilla gravity/drag recurrence and checks sustained wall-contact ascent.
+3. **Vertical gravity/drag:** compares vertical displacement with the vanilla gravity/drag recurrence.
+4. **Spider wall contact:** checks geometric contact on all four horizontal sides instead of relying only on the server's horizontal-collision flag.
+5. **NoWeb:** checks actual overlap with cobweb blocks and compares accepted movement after a short web-entry grace period against vanilla slowdown.
 
-A speed observation is only submitted when the friction model and absolute envelope both disagree for repeated ticks. Fly and wall-ascent observations also require sustained samples. Teleports, large server corrections, vehicles, granted flight, water, climbing, Elytra, levitation, slow falling and other common legitimate contexts reset or pause the predictors.
+Confirmed native Speed, Spider and NoWeb detections can trigger a setback to the last safe server position. Setback is independent of auto-ban and is enabled by default; administrators can toggle it with `/baranac setback on|off`. The three movement checks can be individually disabled in `config/baranac.properties`.
 
-These are independent conservative models, not copied Grim/Vulcan/Axyron algorithms. The model does not claim to emulate every modded block, piston, explosion, collision or vehicle path; live testing and further context modelling remain necessary.
+Large teleports, vehicles, granted flight, water, climbing, Elytra, levitation and slow falling reset or pause the predictors. Surface friction and movement attributes remain part of the speed envelope. Native movement signals are generated only after consecutive server-side samples, not from client-provided module names.
+
+These are defensive server-side checks, not a guarantee against every modified client or modded movement mechanic. Live testing is required to tune false-positive rates across the server's actual modpack and network conditions.
 
 ### Combat and interaction models
 
@@ -42,7 +46,7 @@ BlockReach and Scaffold use Fabric's server-side block-use callback. Their obser
 
 - Evidence window: 18 seconds.
 - Per-source ingestion cooldown: 900 ms.
-- Unified domain output cooldown: 12 seconds.
+- Unified domain output cooldown: 5 seconds for the movement domain; other domains retain their configured adjudication window.
 - A final result requires either agreement from multiple evidence families or repeated evidence from one source above its domain-specific threshold.
 - Multiple reports from one family do not count as independent families.
 - All BaranAC detector flags pass through one storage, alert and punishment path.
@@ -56,6 +60,7 @@ Commands:
 - `/baranac inspect <player>`
 - `/baranac punish <player> <reason>`, `/baranac unban <player>`
 - `/baranac autoban on|off`
+- `/baranac setback on|off`
 - `/baranac antixray on|off`
 - `/baranac npc spawn`, `/baranac npc remove`
 
@@ -101,6 +106,10 @@ combat.max-attacks-per-second=28
 alerts.cooldown-ms=5000
 punishment.auto-ban=false
 punishment.auto-ban-violations=14
+movement.setback.enabled=true
+checks.movement.speed.enabled=true
+checks.movement.spider.enabled=true
+checks.movement.noweb.enabled=true
 antixray.enabled=true
 antixray.ores=true
 antixray.containers=true
