@@ -30,7 +30,7 @@ import java.util.List;
  */
 @Mixin(ChunkData.class)
 public abstract class ChunkDataMixin {
-    private static final int MAX_SECTION_DATA_CAPACITY = 4 * 1024 * 1024;
+    private static final int MAX_SECTION_DATA_CAPACITY = 2 * 1024 * 1024;
     private static final ThreadLocal<byte[]> PENDING_SECTION_DATA = new ThreadLocal<>();
 
     @Shadow @Final @Mutable private List<?> blockEntities;
