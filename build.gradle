@@ -447,6 +447,7 @@ tasks.register('verifyReleaseVersion') {
             if (chunkBlockEntityAccessClass == null || oldChunkBlockEntityAccessClass != null) {
                 throw new GradleException('ChunkBlockEntityDataAccess must be packaged outside the Mixin-owned package.')
             }
+            def chunkDataMixinSource = file('src/main/java/com/baranac/mixin/ChunkDataMixin.java').getText('UTF-8')
             def chunkBlockEntityMixinSource = file('src/main/java/com/baranac/mixin/ChunkBlockEntityDataMixin.java').getText('UTF-8')
             def chunkBlockEntityAccessSource = file('src/main/java/com/baranac/access/ChunkBlockEntityDataAccess.java').getText('UTF-8')
             if (!chunkDataMixinSource.contains('import com.baranac.access.ChunkBlockEntityDataAccess;')
@@ -458,7 +459,6 @@ tasks.register('verifyReleaseVersion') {
             if (chunkDataMixinClass == null) {
                 throw new GradleException('Release JAR is missing the dynamic ChunkData serialization Mixin.')
             }
-            def chunkDataMixinSource = file('src/main/java/com/baranac/mixin/ChunkDataMixin.java').getText('UTF-8')
             if (!chunkDataMixinSource.contains('@Shadow @Final @Mutable private byte[] sectionsData;')
                     || !chunkDataMixinSource.contains('original.call(growableBuffer, chunk)')
                     || !chunkDataMixinSource.contains('PENDING_SECTION_DATA.set(encodedSections)')
