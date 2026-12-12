@@ -468,7 +468,10 @@ tasks.register('verifyReleaseVersion') {
             def movementPolicyClass = jarFile.getEntry('com/baranac/checks/MovementEvidencePolicy.class')
             def movementPredictorClass = jarFile.getEntry('com/baranac/checks/MovementPredictionEngine.class')
             def movementPhysicsModelClass = jarFile.getEntry('com/baranac/checks/MovementPhysicsModel.class')
-            if (movementPolicyClass == null || movementPredictorClass == null || movementPhysicsModelClass == null) {
+            def timerEvidencePolicyClass = jarFile.getEntry('com/baranac/checks/TimerEvidencePolicy.class')
+            def movementAccessorClass = jarFile.getEntry('com/baranac/mixin/PlayerEntityMovementAccessor.class')
+            if (movementPolicyClass == null || movementPredictorClass == null || movementPhysicsModelClass == null
+                    || timerEvidencePolicyClass == null || movementAccessorClass == null) {
                 throw new GradleException('Release JAR is missing one or more native movement predictor classes.')
             }
             def movementEngineSource = file('src/main/java/com/baranac/checks/UnifiedDetectionEngine.java').getText('UTF-8')
@@ -476,6 +479,15 @@ tasks.register('verifyReleaseVersion') {
             def movementPredictorSource = file('src/main/java/com/baranac/checks/MovementPredictionEngine.java').getText('UTF-8')
             def movementModelSource = file('src/main/java/com/baranac/checks/MovementPhysicsModel.java').getText('UTF-8')
             def movementMixinSource = file('src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java').getText('UTF-8')
+            def grimBridgeSource = file('src/main/java/com/baranac/checks/GrimFlagBridge.java').getText('UTF-8')
+            def grimMixinSource = file('src/main/java/com/baranac/mixin/GrimCheckFlagMixin.java').getText('UTF-8')
+            def mixinConfigSource = jarFile.getInputStream(mixinsEntry).getText('UTF-8')
+            if (!grimBridgeSource.contains('CHECK_INSTANCES')
+                    || !grimBridgeSource.contains('ALERT_HOOKS')
+                    || !grimMixinSource.contains('recordCheckConstructed')
+                    || !mixinConfigSource.contains('PlayerEntityMovementAccessor')) {
+                throw new GradleException('Movement accessor or Grim bridge diagnostics Mixin is not registered.')
+            }
             if (!movementEngineSource.contains('Physics_NoWeb')
                     || !movementEngineSource.contains('intersectsCobweb')
                     || !movementEngineSource.contains('hasHorizontalWallContact')
@@ -485,6 +497,11 @@ tasks.register('verifyReleaseVersion') {
                     || !movementMixinSource.contains('MovementPredictionEngine.recordInput')
                     || !movementMixinSource.contains('MovementPredictionEngine.recordAcceptedMove')
                     || !movementMixinSource.contains('onPlayerInput')
+                    || !movementMixinSource.contains('MovementPredictionEngine.recordMovementPacket')
+                    || !movementPredictorSource.contains('baranac$getOffGroundSpeed()')
+                    || !movementPredictorSource.contains('tickDeltaLong > 3L')
+                    || !movementPredictorSource.contains('elapsedTicks > 1')
+                    || !movementPredictorSource.contains('TimerEvidencePolicy')
                     || !movementPredictorSource.contains('EntityAttributes.MOVEMENT_SPEED')
                     || !movementPredictorSource.contains('StatusEffects.SPEED')
                     || !movementPredictorSource.contains('StatusEffects.SLOWNESS')
@@ -493,6 +510,9 @@ tasks.register('verifyReleaseVersion') {
                     || !movementModelSource.contains('PlayerInput')
                     || !movementModelSource.contains('GROUND_ACCELERATION_FACTOR')
                     || !movementModelSource.contains('inputDirection')
+                    || !movementModelSource.contains('offGroundSpeed')
+                    || !file('src/main/java/com/baranac/checks/TimerEvidencePolicy.java').getText('UTF-8').contains('MAX_MEAN_INTERVAL_MILLIS')
+                    || !file('src/main/java/com/baranac/mixin/PlayerEntityMovementAccessor.java').getText('UTF-8').contains('@Invoker("getOffGroundSpeed")')
                     || !movementPredictorSource.contains('prediction.endingVelocity()')
                     || !movementPredictorSource.contains('state.lastSafePosition')
                     || !movementPredictorSource.contains('SPEED_SAMPLES_REQUIRED = 3')
