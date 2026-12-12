@@ -620,7 +620,13 @@ public final class UnifiedDetectionEngine {
         boolean sustainedSingleSource = maxRepeats >= repeatedThreshold && score >= threshold + repeatBonus;
         boolean highConfidenceNativeMovement = domain == Domain.MOVEMENT
                 && history.stream().anyMatch(observation -> observation.weight >= 2.35D);
-        return new Evaluation(independentAgreement || sustainedSingleSource || highConfidenceNativeMovement,
+        // Grim has already applied its internal violation-level threshold before
+        // calling Check.alert. Do not require a second, slower BaranAC evidence
+        // cycle to forward an individual successful Grim check alert.
+        boolean trustedGrimAlert = history.stream()
+                .anyMatch(observation -> observation.source.startsWith("grim_"));
+        return new Evaluation(independentAgreement || sustainedSingleSource
+                || highConfidenceNativeMovement || trustedGrimAlert,
                 score, families.size(), sources, history);
     }
 
