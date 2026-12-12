@@ -1,6 +1,7 @@
 package com.baranac.checks;
 
 import com.baranac.config.BaranConfig;
+import com.baranac.mixin.PlayerEntityMovementAccessor;
 import net.minecraft.block.Blocks;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.enchantment.Enchantments;
@@ -18,6 +19,7 @@ import net.minecraft.util.math.Vec3d;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Packet-driven, vector-based movement prediction for Minecraft 1.21.4.
@@ -36,15 +38,56 @@ public final class MovementPredictionEngine {
     private static final int JOIN_WARMUP_TICKS = 3;
     private static final long REPORT_COOLDOWN_NANOS = 1_000_000_000L;
 
+    private static final AtomicLong INPUT_PACKETS = new AtomicLong();
+    private static final AtomicLong MOVEMENT_PACKETS = new AtomicLong();
+    private static final AtomicLong POSITION_PACKETS = new AtomicLong();
+    private static final AtomicLong EVALUATED_SAMPLES = new AtomicLong();
+    private static final AtomicLong SPEED_FLAGS = new AtomicLong();
+    private static final AtomicLong SPIDER_FLAGS = new AtomicLong();
+    private static final AtomicLong NOWEB_FLAGS = new AtomicLong();
+    private static final AtomicLong SETBACKS = new AtomicLong();
+    private static final AtomicLong REBASES = new AtomicLong();
+
     private MovementPredictionEngine() {}
 
     public static void recordInput(ServerPlayerEntity player, PlayerInput input) {
         if (player == null || input == null) return;
         PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
         synchronized (state) {
+            if (!input.equals(state.input)) state.inputRevision++;
             state.input = input;
             state.lastInputTick = player.getServerWorld().getTime();
+            INPUT_PACKETS.incrementAndGet();
         }
+    }
+
+    /** Observe every accepted movement packet, including look-only packets. */
+    public static void recordMovementPacket(ServerPlayerEntity player, boolean changesPosition) {
+        if (player == null || !BaranConfig.isEnabled()) return;
+        MOVEMENT_PACKETS.incrementAndGet();
+        if (changesPosition) POSITION_PACKETS.incrementAndGet();
+        PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
+        synchronized (state) {
+            float yaw = player.getYaw();
+            if (state.hasObservedYaw
+                    && Math.abs(wrapDegrees(yaw - state.lastObservedYaw)) >= 8.0D) {
+                state.yawChangedSinceLastPosition = true;
+            }
+            state.lastObservedYaw = yaw;
+            state.hasObservedYaw = true;
+        }
+    }
+
+    public static String diagnostics() {
+        return "movementPackets=" + MOVEMENT_PACKETS.get()
+                + " positionPackets=" + POSITION_PACKETS.get()
+                + " inputPackets=" + INPUT_PACKETS.get()
+                + " evaluated=" + EVALUATED_SAMPLES.get()
+                + " speedFlags=" + SPEED_FLAGS.get()
+                + " spiderFlags=" + SPIDER_FLAGS.get()
+                + " noWebFlags=" + NOWEB_FLAGS.get()
+                + " setbacks=" + SETBACKS.get()
+                + " rebases=" + REBASES.get();
     }
 
     /** Called at TAIL of vanilla onPlayerMove, after server-side movement validation. */
@@ -88,23 +131,28 @@ public final class MovementPredictionEngine {
                 return;
             }
             if (tickDeltaLong > 3L) {
-                // A delayed packet batch cannot be compared to one tick of input:
-                // preserve the pre-existing checkpoint and warm up the model again.
-                state.rebaseAfterGap(position, world, tick, player.isOnGround());
+                state.rebaseAfterGap(position, world, tick, player.isOnGround(), player.getYaw());
+                REBASES.incrementAndGet();
                 return;
             }
 
             int elapsedTicks = (int) tickDeltaLong;
             if (!movementEligible(player)) {
                 state.reset(position, world, tick, player.getPlayerInput(),
-                        MovementPhysicsModel.horizontal(player.getVelocity()));
+                        MovementPhysicsModel.horizontal(player.getVelocity()), player.getYaw());
                 return;
             }
 
-            if (elapsedTicks != 1) {
-                state.rebaseAfterGap(position, world, tick, player.isOnGround());
+            // Reconstruct stable 2-3 tick windows, but do not assume one input/yaw
+            // existed for the whole gap when a key, direction or ground state changed.
+            if (elapsedTicks > 1 && (state.inputRevision != state.lastEvaluatedInputRevision
+                    || state.yawChangedSinceLastPosition
+                    || player.isOnGround() != state.lastOnGround)) {
+                state.rebaseAfterGap(position, world, tick, player.isOnGround(), player.getYaw());
+                REBASES.incrementAndGet();
                 return;
             }
+            EVALUATED_SAMPLES.incrementAndGet();
 
             double horizontalDistance = Math.hypot(delta.x, delta.z);
             double verticalDelta = delta.y;
@@ -142,11 +190,13 @@ public final class MovementPredictionEngine {
             Vec3d inputDirection = MovementPhysicsModel.inputDirection(currentInput, player.getYaw());
 
             double drag = MovementPhysicsModel.horizontalDrag(slipperiness, groundedForModel);
+            double offGroundSpeed = ((PlayerEntityMovementAccessor) (Object) player)
+                    .baranac$getOffGroundSpeed();
             double acceleration = MovementPhysicsModel.acceleration(
-                    movementAttribute, sneaking, sneakSpeedAttribute,
+                    movementAttribute, offGroundSpeed, sneaking, sneakSpeedAttribute,
                     groundedForModel, slipperiness, itemUseMultiplier);
             MovementPhysicsModel.Prediction prediction = MovementPhysicsModel.simulate(
-                    state.predictedVelocity, inputDirection, acceleration, drag, 1);
+                    state.predictedVelocity, inputDirection, acceleration, drag, elapsedTicks);
 
             double predictedDistance = Math.hypot(
                     prediction.displacement().x, prediction.displacement().z);
@@ -154,7 +204,7 @@ public final class MovementPredictionEngine {
                     ? 0 : Math.max(0, player.networkHandler.getLatency());
             // Tick gaps are excluded above; this small margin covers packet and
             // collision rounding without masking a sustained movement multiplier.
-            double networkAllowance = 0.018D + Math.min(0.035D, latencyMillis / 1000.0D * 0.08D);
+            double networkAllowance = (0.018D + Math.min(0.035D, latencyMillis / 1000.0D * 0.08D)) * elapsedTicks;
 
             boolean onSoulSurface = supportState.isOf(Blocks.SOUL_SAND)
                     || supportState.isOf(Blocks.SOUL_SOIL);
@@ -180,12 +230,12 @@ public final class MovementPredictionEngine {
                     && intersectsCobweb(world, player.getBoundingBox());
 
             if (player.hurtTime > 0) state.impulseGraceTicks = 5;
-            else state.impulseGraceTicks = Math.max(0, state.impulseGraceTicks - 1);
+            else state.impulseGraceTicks = Math.max(0, state.impulseGraceTicks - elapsedTicks);
 
             if (onGround != wasOnGround) {
                 state.movementGraceTicks = Math.max(state.movementGraceTicks, 2);
             } else {
-                state.movementGraceTicks = Math.max(0, state.movementGraceTicks - 1);
+                state.movementGraceTicks = Math.max(0, state.movementGraceTicks - elapsedTicks);
             }
 
             boolean speedModeSupported = !inWaterOrLava
@@ -197,8 +247,7 @@ public final class MovementPredictionEngine {
                     && !player.getAbilities().allowFlying
                     && !player.isCreative()
                     && !player.isSpectator()
-                    && !player.hasStatusEffect(StatusEffects.LEVITATION)
-                    && Math.abs(verticalDelta) <= 0.20D;
+                    && !player.hasStatusEffect(StatusEffects.LEVITATION);
 
             boolean speedOutlier = BaranConfig.isSpeedCheckEnabled()
                     && speedModeSupported
@@ -230,7 +279,7 @@ public final class MovementPredictionEngine {
                 state.speedSamples = 0;
             }
 
-            state.webTicks = insideCobweb ? Math.min(1200, state.webTicks + 1) : 0;
+            state.webTicks = insideCobweb ? Math.min(1200, state.webTicks + elapsedTicks) : 0;
             double webExpectedDistance = predictedDistance * 0.25D + networkAllowance;
             boolean noWebOutlier = insideCobweb
                     && state.webTicks > 3
@@ -273,7 +322,7 @@ public final class MovementPredictionEngine {
                     || player.hasVehicle()
                     || player.hasStatusEffect(StatusEffects.LEVITATION)
                     || player.hasStatusEffect(StatusEffects.SLOW_FALLING);
-            boolean unsupportedWallRise = BaranConfig.isSpiderCheckEnabled()
+            boolean unsupportedWallRise = elapsedTicks == 1 && BaranConfig.isSpiderCheckEnabled()
                     && wallContact
                     && !verticalPhysicsExempt
                     && state.jumpGraceTicks == 0
@@ -308,12 +357,12 @@ public final class MovementPredictionEngine {
                         ? state.lastSafePosition : state.lastPosition;
                 setback = setbackPosition != null;
                 if (setback) {
-                    state.resetMotion(setbackPosition, world, tick, currentInput, Vec3d.ZERO);
+                    state.resetMotion(setbackPosition, world, tick, currentInput, Vec3d.ZERO, player.getYaw());
                 }
             }
 
             if (!setback) {
-                if (player.horizontalCollision || Math.abs(verticalDelta) > 0.20D) {
+                if (player.horizontalCollision) {
                     // Wall/stair resolution can change the realized path. Use
                     // accepted displacement as a one-step velocity rebase.
                     state.predictedVelocity = MovementPhysicsModel.horizontal(delta)
@@ -323,29 +372,37 @@ public final class MovementPredictionEngine {
                     state.predictedVelocity = prediction.endingVelocity();
                 }
                 state.lastMovementAttribute = movementAttribute;
-                state.attributeGraceTicks = Math.max(0, state.attributeGraceTicks - 1);
-                state.warmupTicks = Math.max(0, state.warmupTicks - 1);
+                state.attributeGraceTicks = Math.max(0, state.attributeGraceTicks - elapsedTicks);
+                state.warmupTicks = Math.max(0, state.warmupTicks - elapsedTicks);
                 state.lastVerticalDelta = verticalDelta;
                 state.lastOnGround = onGround;
                 state.lastPosition = position;
                 state.latestPosition = position;
                 state.lastTick = tick;
                 state.lastWorld = world;
+                state.lastEvaluatedInputRevision = state.inputRevision;
+                state.yawChangedSinceLastPosition = false;
+                state.lastObservedYaw = player.getYaw();
+                state.hasObservedYaw = true;
             }
         }
 
         if (setback && setbackPosition != null) {
             applySetback(player, setbackPosition);
+            SETBACKS.incrementAndGet();
         }
         if (speedFlag) {
+            SPEED_FLAGS.incrementAndGet();
             UnifiedDetectionEngine.submit(player, "Physics_Speed", speedEvidence
                     + (setback ? "; setback=applied" : ""));
         }
         if (spiderFlag) {
+            SPIDER_FLAGS.incrementAndGet();
             UnifiedDetectionEngine.submit(player, "Physics_Spider", spiderEvidence
                     + (setback ? "; setback=applied" : ""));
         }
         if (noWebFlag) {
+            NOWEB_FLAGS.incrementAndGet();
             UnifiedDetectionEngine.submit(player, "Physics_NoWeb", noWebEvidence
                     + (setback ? "; setback=applied" : ""));
         }
@@ -401,6 +458,13 @@ public final class MovementPredictionEngine {
         player.setVelocity(Vec3d.ZERO);
     }
 
+    private static double wrapDegrees(double value) {
+        value %= 360.0D;
+        if (value >= 180.0D) value -= 360.0D;
+        if (value < -180.0D) value += 360.0D;
+        return value;
+    }
+
     private static final class PlayerState {
         private ServerWorld lastWorld;
         private Vec3d lastPosition;
@@ -409,6 +473,11 @@ public final class MovementPredictionEngine {
         private PlayerInput input;
         private long lastInputTick;
         private long lastTick;
+        private long inputRevision;
+        private long lastEvaluatedInputRevision;
+        private float lastObservedYaw;
+        private boolean hasObservedYaw;
+        private boolean yawChangedSinceLastPosition;
         private Vec3d predictedVelocity = Vec3d.ZERO;
         private double lastMovementAttribute;
         private double lastVerticalDelta;
@@ -427,14 +496,14 @@ public final class MovementPredictionEngine {
         private long lastNoWebReport;
 
         private void reset(Vec3d position, ServerWorld world, long tick,
-                           PlayerInput input, Vec3d initialVelocity) {
-            resetMotion(position, world, tick, input, initialVelocity);
+                           PlayerInput input, Vec3d initialVelocity, float yaw) {
+            resetMotion(position, world, tick, input, initialVelocity, yaw);
             lastSafePosition = position;
             warmupTicks = JOIN_WARMUP_TICKS;
         }
 
         private void resetMotion(Vec3d position, ServerWorld world, long tick,
-                                 PlayerInput input, Vec3d initialVelocity) {
+                                 PlayerInput input, Vec3d initialVelocity, float yaw) {
             lastWorld = world;
             lastPosition = position;
             latestPosition = position;
@@ -442,6 +511,10 @@ public final class MovementPredictionEngine {
             lastTick = tick;
             this.input = input;
             lastInputTick = tick;
+            lastEvaluatedInputRevision = inputRevision;
+            lastObservedYaw = yaw;
+            hasObservedYaw = true;
+            yawChangedSinceLastPosition = false;
             predictedVelocity = MovementPhysicsModel.horizontal(initialVelocity);
             lastMovementAttribute = 0.0D;
             lastVerticalDelta = 0.0D;
@@ -458,11 +531,15 @@ public final class MovementPredictionEngine {
         }
 
         private void rebaseAfterGap(Vec3d position, ServerWorld world,
-                                    long tick, boolean onGround) {
+                                    long tick, boolean onGround, float yaw) {
             lastPosition = position;
             latestPosition = position;
             lastWorld = world;
             lastTick = tick;
+            lastEvaluatedInputRevision = inputRevision;
+            lastObservedYaw = yaw;
+            hasObservedYaw = true;
+            yawChangedSinceLastPosition = false;
             predictedVelocity = Vec3d.ZERO;
             lastOnGround = onGround;
             warmupTicks = 3;
