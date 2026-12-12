@@ -466,18 +466,34 @@ tasks.register('verifyReleaseVersion') {
                 throw new GradleException('ChunkData dynamic buffer retry or static constructor-HEAD injector implementation is incomplete.')
             }
             def movementPolicyClass = jarFile.getEntry('com/baranac/checks/MovementEvidencePolicy.class')
-            if (movementPolicyClass == null) {
-                throw new GradleException('Release JAR is missing the native movement evidence policy.')
+            def movementPredictorClass = jarFile.getEntry('com/baranac/checks/MovementPredictionEngine.class')
+            def movementPhysicsModelClass = jarFile.getEntry('com/baranac/checks/MovementPhysicsModel.class')
+            if (movementPolicyClass == null || movementPredictorClass == null || movementPhysicsModelClass == null) {
+                throw new GradleException('Release JAR is missing one or more native movement predictor classes.')
             }
             def movementEngineSource = file('src/main/java/com/baranac/checks/UnifiedDetectionEngine.java').getText('UTF-8')
             def movementPolicySource = file('src/main/java/com/baranac/checks/MovementEvidencePolicy.java').getText('UTF-8')
+            def movementPredictorSource = file('src/main/java/com/baranac/checks/MovementPredictionEngine.java').getText('UTF-8')
+            def movementModelSource = file('src/main/java/com/baranac/checks/MovementPhysicsModel.java').getText('UTF-8')
+            def movementMixinSource = file('src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java').getText('UTF-8')
             if (!movementEngineSource.contains('Physics_NoWeb')
                     || !movementEngineSource.contains('intersectsCobweb')
                     || !movementEngineSource.contains('hasHorizontalWallContact')
                     || !movementEngineSource.contains('requestTeleport')
                     || !movementPolicySource.contains('noWebMovement')
-                    || !movementPolicySource.contains('unsupportedWallAscent')) {
-                throw new GradleException('Native Speed/Spider/NoWeb checks or configurable movement setback are incomplete.')
+                    || !movementPolicySource.contains('unsupportedWallAscent')
+                    || !movementMixinSource.contains('MovementPredictionEngine.recordInput')
+                    || !movementMixinSource.contains('MovementPredictionEngine.recordAcceptedMove')
+                    || !movementMixinSource.contains('onPlayerInput')
+                    || !movementPredictorSource.contains('EntityAttributes.MOVEMENT_SPEED')
+                    || !movementPredictorSource.contains('StatusEffects.SPEED')
+                    || !movementPredictorSource.contains('StatusEffects.SLOWNESS')
+                    || !movementPredictorSource.contains('intersectsCobweb')
+                    || !movementPredictorSource.contains('hasHorizontalWallContact')
+                    || !movementModelSource.contains('PlayerInput')
+                    || !movementModelSource.contains('GROUND_ACCELERATION_BASE')
+                    || !movementEngineSource.contains('PacketPredictor(Speed/Spider/NoWeb)')) {
+                throw new GradleException('Packet-driven Speed/Spider/NoWeb predictor, potion-aware attribute model or packet hooks are incomplete.')
             }
             def noticeEntry = jarFile.getEntry('META-INF/THIRD_PARTY_NOTICES.md')
             if (noticeEntry == null) {
