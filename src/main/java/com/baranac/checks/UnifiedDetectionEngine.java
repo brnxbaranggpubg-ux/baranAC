@@ -181,7 +181,7 @@ public final class UnifiedDetectionEngine {
     }
 
     public static String status() {
-        return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; nativeMovement=Speed/Spider/NoWeb; setback="
+        return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; nativeMovement=PacketPredictor(Speed/Spider/NoWeb); setback="
                 + (BaranConfig.isMovementSetbackEnabled() ? "on" : "off")
                 + "; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
     }
