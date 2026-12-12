@@ -1,6 +1,7 @@
 package com.baranac;
 
 import com.baranac.checks.CombatRateCheck;
+import com.baranac.checks.MovementPredictionEngine;
 import com.baranac.checks.PlayerViolationService;
 import com.baranac.checks.WorldInteractionCheck;
 import com.baranac.checks.WorldMiningCheck;
@@ -39,6 +40,7 @@ public final class BaranAC implements ModInitializer {
             WorldMiningCheck.clear(handler.getPlayer().getUuid());
             XrayMiningCheck.clear(handler.getPlayer().getUuid());
             UnifiedDetectionEngine.clear(handler.getPlayer().getUuid());
+            MovementPredictionEngine.clear(handler.getPlayer().getUuid());
         });
 
         BaranCommands.register();
