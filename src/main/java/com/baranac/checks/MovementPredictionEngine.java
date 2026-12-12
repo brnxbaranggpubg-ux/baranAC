@@ -111,7 +111,7 @@ public final class MovementPredictionEngine {
         synchronized (state) {
             if (state.lastPosition == null || state.lastWorld != world) {
                 state.reset(position, world, tick, player.getPlayerInput(),
-                        MovementPhysicsModel.horizontal(player.getVelocity()));
+                        MovementPhysicsModel.horizontal(player.getVelocity()), player.getYaw());
                 return;
             }
 
@@ -127,7 +127,7 @@ public final class MovementPredictionEngine {
             if (delta.lengthSquared() > 16.0D) {
                 // A real teleport/correction starts a new safe-position epoch.
                 state.reset(position, world, tick, player.getPlayerInput(),
-                        MovementPhysicsModel.horizontal(player.getVelocity()));
+                        MovementPhysicsModel.horizontal(player.getVelocity()), player.getYaw());
                 return;
             }
             if (tickDeltaLong > 3L) {
