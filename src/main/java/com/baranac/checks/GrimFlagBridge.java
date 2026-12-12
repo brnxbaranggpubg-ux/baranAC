@@ -7,28 +7,63 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /** Bridges successful GrimAC flags into BaranAC's private operator review messages. */
 public final class GrimFlagBridge {
     private static final Logger LOGGER = LoggerFactory.getLogger("BaranAC/GrimBridge");
     private static final AtomicBoolean WARNED = new AtomicBoolean();
+    private static final AtomicLong CHECK_INSTANCES = new AtomicLong();
+    private static final AtomicLong ALERT_HOOKS = new AtomicLong();
+    private static final AtomicLong FORWARDED = new AtomicLong();
+    private static final AtomicLong SKIPPED = new AtomicLong();
+    private static final AtomicLong FAILURES = new AtomicLong();
+    private static final AtomicReference<String> LAST_CHECK = new AtomicReference<>("-");
+    private static final AtomicReference<String> LAST_PROBLEM = new AtomicReference<>("-");
 
     private GrimFlagBridge() {}
 
+    /** Called by a constructor Mixin to prove that the nested Grim check class was transformed. */
+    public static void recordCheckConstructed() {
+        CHECK_INSTANCES.incrementAndGet();
+    }
+
+    public static String diagnostics() {
+        return "checkInstances=" + CHECK_INSTANCES.get()
+                + " alertHooks=" + ALERT_HOOKS.get()
+                + " forwarded=" + FORWARDED.get()
+                + " skipped=" + SKIPPED.get()
+                + " failures=" + FAILURES.get()
+                + " lastCheck=" + LAST_CHECK.get()
+                + " lastProblem=" + LAST_PROBLEM.get();
+    }
+
     public static void forward(Object grimCheck, Supplier<String> evidenceSupplier) {
+        ALERT_HOOKS.incrementAndGet();
         try {
             Object grimPlayer = readField(grimCheck, "player");
-            if (grimPlayer == null) return;
+            if (grimPlayer == null) {
+                skip("Grim Check.player unavailable");
+                return;
+            }
 
             Object platformPlayer = readField(grimPlayer, "platformPlayer");
-            if (platformPlayer == null) return;
+            if (platformPlayer == null) {
+                skip("Grim platformPlayer unavailable");
+                return;
+            }
 
             Object uuidValue = invoke(platformPlayer, "getUniqueId");
             Object nameValue = invoke(platformPlayer, "getName");
             Object checkValue = invoke(grimCheck, "getCheckName");
             if (!(uuidValue instanceof UUID uuid) || !(nameValue instanceof String name)
-                    || !(checkValue instanceof String checkName)) return;
+                    || !(checkValue instanceof String checkName)) {
+                skip("Grim player identity/check name unavailable");
+                return;
+            }
+            LAST_CHECK.set(checkName);
 
             String evidence = "";
             if (evidenceSupplier != null) {
@@ -37,12 +72,27 @@ public final class GrimFlagBridge {
             }
 
             PlayerViolationService.flagFromGrim(uuid, name, checkName, evidence);
+            FORWARDED.incrementAndGet();
+            LAST_PROBLEM.set("-");
         } catch (Throwable error) {
+            FAILURES.incrementAndGet();
+            LAST_PROBLEM.set(error.getClass().getSimpleName() + ": " + safeMessage(error));
             if (WARNED.compareAndSet(false, true)) {
                 LOGGER.warn("Could not bridge a GrimAC flag into BaranAC staff alerts. "
                         + "Check that the bundled GrimAC version is compatible.", error);
             }
         }
+    }
+
+    private static void skip(String reason) {
+        SKIPPED.incrementAndGet();
+        LAST_PROBLEM.set(reason);
+    }
+
+    private static String safeMessage(Throwable error) {
+        String message = error.getMessage();
+        if (message == null || message.isBlank()) return "(no message)";
+        return message.length() > 120 ? message.substring(0, 117) + "..." : message;
     }
 
     private static Object readField(Object instance, String fieldName) throws ReflectiveOperationException {
