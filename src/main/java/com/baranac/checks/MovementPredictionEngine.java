@@ -105,7 +105,7 @@ public final class MovementPredictionEngine {
             boolean onGround = player.isOnGround();
             boolean wasOnGround = state.lastOnGround;
             boolean firstAirStep = !onGround && wasOnGround;
-            boolean groundedForModel = onGround || firstAirStep;
+            boolean groundedForModel = onGround || (wasOnGround && elapsedTicks == 1);
 
             BlockPos supportPos = BlockPos.ofFloored(
                     player.getX(), player.getY() - 0.05D, player.getZ());
@@ -114,6 +114,15 @@ public final class MovementPredictionEngine {
 
             double movementAttribute = player.getAttributeValue(EntityAttributes.MOVEMENT_SPEED);
             double baseMovementAttribute = player.getAttributeBaseValue(EntityAttributes.MOVEMENT_SPEED);
+            boolean movementAttributeChanged = state.lastMovementAttribute > 0.0D
+                    && Math.abs(movementAttribute - state.lastMovementAttribute) > 0.0005D;
+            if (movementAttributeChanged) {
+                double ratio = MovementPhysicsModel.clamp(
+                        movementAttribute / state.lastMovementAttribute, 0.50D, 2.00D);
+                state.predictedHorizontalSpeed *= ratio;
+                state.attributeGraceTicks = 3;
+                state.speedSamples = 0;
+            }
             double sneakSpeedAttribute = player.getAttributeValue(EntityAttributes.SNEAKING_SPEED);
 
             boolean sprinting = player.isSprinting();
@@ -135,7 +144,7 @@ public final class MovementPredictionEngine {
             double drag = MovementPhysicsModel.horizontalDrag(slipperiness, groundedForModel);
             double acceleration = MovementPhysicsModel.acceleration(
                     movementAttribute, inputStrength, sprinting, sneaking,
-                    sneakSpeedAttribute, groundedForModel, itemUseMultiplier);
+                    sneakSpeedAttribute, groundedForModel, slipperiness, itemUseMultiplier);
             MovementPhysicsModel.Prediction prediction = MovementPhysicsModel.simulate(
                     state.predictedHorizontalSpeed, drag, acceleration, elapsedTicks);
 
@@ -173,6 +182,7 @@ public final class MovementPredictionEngine {
             boolean speedOutlier = BaranConfig.isSpeedCheckEnabled()
                     && speedModeSupported
                     && state.impulseGraceTicks == 0
+                    && state.attributeGraceTicks == 0
                     && horizontalDistance > expectedDistance;
 
             state.speedSamples = speedOutlier
@@ -249,6 +259,7 @@ public final class MovementPredictionEngine {
                     && wallContact
                     && !verticalPhysicsExempt
                     && state.jumpGraceTicks == 0
+                    && state.impulseGraceTicks == 0
                     && verticalDelta > Math.max(0.08D, predictedVertical + 0.10D)
                     && verticalResidual > 0.10D;
 
@@ -268,7 +279,7 @@ public final class MovementPredictionEngine {
                 state.spiderSamples = 0;
             }
 
-            boolean suspicious = speedOutlier || noWebOutlier || unsupportedWallRise;
+            boolean suspicious = speedOutlier || noWebOutlier || unsupportedWallRise || insideCobweb;
             if (!suspicious) {
                 state.lastSafePosition = position;
             }
@@ -285,9 +296,15 @@ public final class MovementPredictionEngine {
 
             if (!setback) {
                 double observedPerTick = horizontalDistance / Math.max(1, elapsedTicks);
-                state.predictedHorizontalSpeed = Math.min(
-                        prediction.endingSpeed(),
-                        Math.max(0.0D, Math.min(observedPerTick, prediction.endingSpeed() + 0.035D)));
+                if (insideCobweb) {
+                    state.predictedHorizontalSpeed = prediction.endingSpeed() * 0.25D;
+                } else {
+                    state.predictedHorizontalSpeed = Math.min(
+                            prediction.endingSpeed(),
+                            Math.max(0.0D, observedPerTick));
+                }
+                state.lastMovementAttribute = movementAttribute;
+                state.attributeGraceTicks = Math.max(0, state.attributeGraceTicks - elapsedTicks);
                 state.lastVerticalDelta = verticalDelta;
                 state.lastOnGround = onGround;
             }
@@ -369,7 +386,9 @@ public final class MovementPredictionEngine {
         private long lastInputTick;
         private long lastTick;
         private double predictedHorizontalSpeed;
+        private double lastMovementAttribute;
         private double lastVerticalDelta;
+        private int attributeGraceTicks;
         private boolean lastOnGround;
         private int speedSamples;
         private int spiderSamples;
@@ -394,6 +413,8 @@ public final class MovementPredictionEngine {
             lastSafePosition = position;
             lastTick = tick;
             predictedHorizontalSpeed = 0.0D;
+            lastMovementAttribute = 0.0D;
+            attributeGraceTicks = 0;
             lastVerticalDelta = 0.0D;
             lastOnGround = false;
             speedSamples = 0;
