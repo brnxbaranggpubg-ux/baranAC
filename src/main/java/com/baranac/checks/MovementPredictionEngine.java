@@ -161,7 +161,7 @@ public final class MovementPredictionEngine {
                     ? EnchantmentHelper.getEquipmentLevel(
                             player.getWorld().getRegistryManager()
                                     .getOrThrow(net.minecraft.registry.RegistryKeys.ENCHANTMENT)
-                                    .getEntry(Enchantments.SOUL_SPEED.getValue()), player)
+                                    .getEntry(Enchantments.SOUL_SPEED.getValue()).orElseThrow(), player)
                     : 0;
             double soulSpeedAllowance = soulSpeedLevel > 0 ? 1.0D + soulSpeedLevel * 0.22D : 1.0D;
             expectedDistance *= soulSpeedAllowance;
