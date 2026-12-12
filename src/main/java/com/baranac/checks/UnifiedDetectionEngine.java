@@ -46,6 +46,7 @@ public final class UnifiedDetectionEngine {
     private static final long SOURCE_COOLDOWN_NANOS = 900_000_000L;
     private static final long DOMAIN_COOLDOWN_NANOS = 5_000_000_000L;
     private static final long MOVEMENT_FLAG_COOLDOWN_NANOS = 1_200_000_000L;
+    private static final boolean PACKET_PREDICTION_OWNS_SPEED_SPIDER_NOWEB = true;
 
     private static final double GRAVITY = 0.08D;
     private static final double AIR_DRAG = 0.98D;
@@ -263,7 +264,7 @@ public final class UnifiedDetectionEngine {
                     + serverVelocity.z * serverVelocity.z;
             boolean enoughContext = state.airTicks >= 3 || state.groundedTicks >= 3;
 
-            boolean speedOutlier = BaranConfig.isSpeedCheckEnabled()
+            boolean speedOutlier = !PACKET_PREDICTION_OWNS_SPEED_SPIDER_NOWEB && BaranConfig.isSpeedCheckEnabled()
                     && MovementEvidencePolicy.speedOutlier(
                             horizontalDistance, absoluteEnvelope, enoughContext);
             state.speedSamples = speedOutlier
@@ -309,7 +310,7 @@ public final class UnifiedDetectionEngine {
             }
 
             boolean wallContact = player.horizontalCollision || hasHorizontalWallContact(world, player);
-            boolean unsupportedWallAscent = BaranConfig.isSpiderCheckEnabled()
+            boolean unsupportedWallAscent = !PACKET_PREDICTION_OWNS_SPEED_SPIDER_NOWEB && BaranConfig.isSpiderCheckEnabled()
                     && MovementEvidencePolicy.unsupportedWallAscent(
                             wallContact, player.isClimbing(), dy, gravityError);
             state.wallSamples = unsupportedWallAscent
@@ -328,7 +329,7 @@ public final class UnifiedDetectionEngine {
 
             // Model C: cobweb contact. Vanilla web slowdown is checked directly
             // against the server's block overlap and accepted displacement.
-            boolean insideCobweb = BaranConfig.isNoWebCheckEnabled()
+            boolean insideCobweb = !PACKET_PREDICTION_OWNS_SPEED_SPIDER_NOWEB && BaranConfig.isNoWebCheckEnabled()
                     && intersectsCobweb(world, player.getBoundingBox());
             state.webTicks = insideCobweb ? Math.min(1200, state.webTicks + 1) : 0;
             boolean webImpulse = state.webTicks <= 3
@@ -362,7 +363,7 @@ public final class UnifiedDetectionEngine {
                         state.phaseSamples);
             }
 
-            boolean pendingSpeedExcess = BaranConfig.isSpeedCheckEnabled()
+            boolean pendingSpeedExcess = !PACKET_PREDICTION_OWNS_SPEED_SPIDER_NOWEB && BaranConfig.isSpeedCheckEnabled()
                     && horizontalDistance > absoluteEnvelope + 0.12D;
             boolean pendingNoWebMovement = insideCobweb && state.webTicks >= 1
                     && (horizontalDistance > 0.16D || Math.abs(dy) > 0.10D);
