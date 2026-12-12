@@ -1,3 +1,14 @@
+## BaranAC 0.1.0-alpha.39
+
+- Add a packet-driven movement predictor using the 1.21.4 `PlayerInputC2SPacket` input state and accepted player-position updates.
+- Predict horizontal movement from normalized directional input, current movement/sneak attributes, sprint/sneak state, item-use slowdown, support-block slipperiness, ground/air drag and server tick elapsed time.
+- Read the effective server-side `MOVEMENT_SPEED` attribute so Speed, Slowness and server attribute modifiers are reflected automatically; do not apply potion multipliers a second time.
+- Include bounded ping tolerance, damage/knockback grace, jump-boost grace, Soul Speed surface allowance and cobweb-specific slowdown prediction.
+- Route packet-predictor Speed, Spider and NoWeb evidence through the existing unified adjudication/setback path; disable the older duplicate tick-sampled movement flags.
+- Add deterministic unit tests for input normalization, potion attribute scaling, sprint/sneak, friction and prediction bounds.
+
+Validation: Java 21 / Fabric 1.21.4 compilation, unit tests, nested dependency/license checks, Mixin refmap validation and release JAR integrity checks. Water/lava movement remains excluded from the native horizontal Speed predictor pending a separate fluid-physics model. Live dedicated-server and false-positive testing remains required.
+
 ## BaranAC 0.1.0-alpha.38
 
 - Add a native NoWeb detector that checks server-side cobweb overlap and accepted movement after a short entry grace period.
