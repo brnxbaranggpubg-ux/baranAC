@@ -11,7 +11,7 @@ import net.minecraft.util.PlayerInput;
  * normal-block constants; unusual modes are handled by the caller.
  */
 final class MovementPhysicsModel {
-    private static final double GROUND_ACCELERATION_SCALE = 0.99D;
+    private static final double GROUND_ACCELERATION_BASE = 0.16277136D;
     private static final double AIR_ACCELERATION_SCALE = 0.02D;
     private static final double HORIZONTAL_AIR_DRAG = 0.91D;
 
@@ -33,14 +33,17 @@ final class MovementPhysicsModel {
     static double acceleration(double movementAttribute, double inputStrength,
                                boolean sprinting, boolean sneaking,
                                double sneakSpeedAttribute, boolean grounded,
-                               double itemUseMultiplier) {
+                               double slipperiness, double itemUseMultiplier) {
         if (inputStrength <= 0.0D) return 0.0D;
 
         double stanceMultiplier = sneaking
                 ? clamp(sneakSpeedAttribute, 0.05D, 1.0D)
                 : sprinting ? 1.30D : 1.0D;
+        double groundDrag = horizontalDrag(slipperiness, true);
+        double groundAccelerationScale = GROUND_ACCELERATION_BASE
+                / (groundDrag * groundDrag * groundDrag);
         double movementModeScale = grounded
-                ? GROUND_ACCELERATION_SCALE : AIR_ACCELERATION_SCALE;
+                ? groundAccelerationScale : AIR_ACCELERATION_SCALE;
 
         return clamp(movementAttribute, 0.001D, 4.0D)
                 * movementModeScale
