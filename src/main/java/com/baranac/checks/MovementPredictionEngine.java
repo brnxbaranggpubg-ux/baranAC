@@ -188,7 +188,7 @@ public final class MovementPredictionEngine {
                         MovementPhysicsModel.horizontal(player.getVelocity()), player.getYaw());
                 return;
             }
-            if (tickDeltaLong > 3L) {
+            if (tickDeltaLong > 3L && !extremeCobwebTraversal) {
                 state.rebaseAfterGap(position, world, tick, player.isOnGround(), player.getYaw());
                 REBASES.incrementAndGet();
                 return;
@@ -203,7 +203,8 @@ public final class MovementPredictionEngine {
 
             // Reconstruct stable 2-3 tick windows, but do not assume one input/yaw
             // existed for the whole gap when a key, direction or ground state changed.
-            if (elapsedTicks > 1 && (state.inputRevision != state.lastEvaluatedInputRevision
+            if (elapsedTicks > 1 && !extremeCobwebTraversal
+                    && (state.inputRevision != state.lastEvaluatedInputRevision
                     || state.yawChangedSinceLastPosition
                     || player.isOnGround() != state.lastOnGround)) {
                 state.rebaseAfterGap(position, world, tick, player.isOnGround(), player.getYaw());
@@ -283,7 +284,10 @@ public final class MovementPredictionEngine {
                     ? 1.0D : movementAttribute / baseMovementAttribute;
 
             boolean inWaterOrLava = player.isTouchingWater() || player.isInLava();
+            boolean callbackCobwebContact = state.lastCobwebCollisionTick != Long.MIN_VALUE
+                    && tick - state.lastCobwebCollisionTick <= 1L;
             boolean insideCobweb = currentInsideCobweb || previousInsideCobweb
+                    || (callbackCobwebContact && sweptAcrossCobweb)
                     || (sweptAcrossCobweb && extremeCobwebTraversal);
 
             if (player.hurtTime > 0) state.impulseGraceTicks = 5;
