@@ -19,6 +19,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "onPlayerMove", at = @At("TAIL"))
     private void baranac$recordMovementAndRotation(PlayerMoveC2SPacket packet, CallbackInfo ci) {
+        MovementPredictionEngine.recordMovementPacket(player, packet.changesPosition());
         if (packet.changesPosition()) {
             MovementPredictionEngine.recordAcceptedMove(player);
         }

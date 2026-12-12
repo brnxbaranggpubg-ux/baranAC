@@ -12,6 +12,11 @@ import java.util.function.Supplier;
 @Pseudo
 @Mixin(targets = "ac.grim.grimac.checks.Check", remap = false)
 public abstract class GrimCheckFlagMixin {
+    @Inject(method = "<init>", at = @At("TAIL"), remap = false)
+    private void baranac$recordGrimCheckConstructed(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        GrimFlagBridge.recordCheckConstructed();
+    }
+
     @Inject(method = "alert(Ljava/util/function/Supplier;)Z", at = @At("HEAD"), remap = false)
     private void baranac$forwardGrimViolation(Supplier<String> verbose,
                                                CallbackInfoReturnable<Boolean> cir) {

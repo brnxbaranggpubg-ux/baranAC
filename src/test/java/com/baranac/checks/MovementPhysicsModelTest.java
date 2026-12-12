@@ -36,36 +36,46 @@ class MovementPhysicsModelTest {
     }
 
     @Test
-    void effectiveMovementAttributeScalesSpeedPotionOnce() {
+    void effectiveMovementAttributeScalesGroundSpeedPotionOnce() {
         double base = MovementPhysicsModel.acceleration(
-                0.10D, false, 0.30D, true, 0.60D, 1.0D);
+                0.10D, 0.02D, false, 0.30D, true, 0.60D, 1.0D);
         double speedOne = MovementPhysicsModel.acceleration(
-                0.12D, false, 0.30D, true, 0.60D, 1.0D);
+                0.12D, 0.02D, false, 0.30D, true, 0.60D, 1.0D);
         double speedTwo = MovementPhysicsModel.acceleration(
-                0.14D, false, 0.30D, true, 0.60D, 1.0D);
+                0.14D, 0.02D, false, 0.30D, true, 0.60D, 1.0D);
 
         assertEquals(1.20D, speedOne / base, 1.0E-9D);
         assertEquals(1.40D, speedTwo / base, 1.0E-9D);
     }
 
     @Test
+    void airAccelerationUsesLiveVanillaOffGroundSpeed() {
+        double normalAir = MovementPhysicsModel.acceleration(
+                0.10D, 0.02D, false, 0.30D, false, 0.60D, 1.0D);
+        double highMovementAttributeAir = MovementPhysicsModel.acceleration(
+                0.30D, 0.02D, false, 0.30D, false, 0.60D, 1.0D);
+
+        assertEquals(0.02D, normalAir, 1.0E-9D);
+        assertEquals(normalAir, highMovementAttributeAir, 1.0E-9D);
+    }
+
+    @Test
     void sprintModifierIsNotMultipliedTwice() {
         double normal = MovementPhysicsModel.acceleration(
-                0.10D, false, 0.30D, true, 0.60D, 1.0D);
-        // Vanilla sprinting contributes its movement-speed attribute modifier.
+                0.10D, 0.02D, false, 0.30D, true, 0.60D, 1.0D);
         double sprintAttribute = MovementPhysicsModel.acceleration(
-                0.13D, false, 0.30D, true, 0.60D, 1.0D);
+                0.13D, 0.02D, false, 0.30D, true, 0.60D, 1.0D);
         assertEquals(normal * 1.30D, sprintAttribute, 1.0E-9D);
     }
 
     @Test
-    void sneakingAndItemUseSlowMovement() {
+    void sneakingAndItemUseSlowGroundMovement() {
         double normal = MovementPhysicsModel.acceleration(
-                0.10D, false, 0.30D, true, 0.60D, 1.0D);
+                0.10D, 0.02D, false, 0.30D, true, 0.60D, 1.0D);
         double sneaking = MovementPhysicsModel.acceleration(
-                0.10D, true, 0.30D, true, 0.60D, 1.0D);
+                0.10D, 0.02D, true, 0.30D, true, 0.60D, 1.0D);
         double usingItem = MovementPhysicsModel.acceleration(
-                0.10D, false, 0.30D, true, 0.60D, 0.20D);
+                0.10D, 0.02D, false, 0.30D, true, 0.60D, 0.20D);
 
         assertEquals(normal * 0.30D, sneaking, 1.0E-9D);
         assertEquals(normal * 0.20D, usingItem, 1.0E-9D);
@@ -86,6 +96,17 @@ class MovementPhysicsModelTest {
         assertTrue(prediction.displacement().z > 0.0D);
         assertTrue(prediction.endingVelocity().z < prediction.displacement().z);
         assertTrue(prediction.endingVelocity().z < 0.20D * 0.546D);
+    }
+
+    @Test
+    void stableInputCanBeSimulatedAcrossSeveralTicks() {
+        PlayerInput forward = new PlayerInput(true, false, false, false, false, false, true);
+        Vec3d direction = MovementPhysicsModel.inputDirection(forward, 0.0F);
+        var oneTick = MovementPhysicsModel.simulate(Vec3d.ZERO, direction, 0.02D, 0.91D, 1);
+        var threeTicks = MovementPhysicsModel.simulate(Vec3d.ZERO, direction, 0.02D, 0.91D, 3);
+
+        assertTrue(threeTicks.displacement().length() > oneTick.displacement().length());
+        assertTrue(threeTicks.endingVelocity().length() > oneTick.endingVelocity().length());
     }
 
     @Test

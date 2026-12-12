@@ -1,3 +1,16 @@
+## BaranAC 0.1.0-alpha.41
+
+- Fix airborne Speed blind spot: the predictor now reads the live vanilla PlayerEntity off-ground input speed via a Mixin invoker instead of multiplying the ground movement attribute by an approximate constant.
+- Keep horizontal Speed evaluation active during jumps and falls; airborne acceleration and drag are handled separately from ground friction.
+- Simulate stable 2-3 tick movement windows instead of dropping every multi-tick sample. Windows are safely rebased when input, yaw or ground state changed during the gap.
+- Observe rotation-only movement packets so yaw changes during a packet gap are not mistaken for stable directional input.
+- Replace the high Timer packet-count trigger with a sustained, near-regular packet cadence policy; short bursts and jittered lag batches are excluded.
+- Add native movement counters for input, movement/look packets, position packets, evaluated samples, Speed/Spider/NoWeb flags, setbacks and rebases.
+- Add GrimAC diagnostics for Check instances, alert-hook calls, dispatches, skips and bridge failures; expose all counters via /baranac status.
+- Add unit tests for vanilla off-ground speed use, airborne independence from ground movement attributes, multi-tick prediction and conservative Timer cadence.
+
+Validation target: Java 21 / Fabric 1.21.4 build, JUnit tests, Mixin/refmap checks, nested dependency/license checks and release JAR integrity. Live server validation remains necessary before considering the detectors fully proven in production.
+
 ## BaranAC 0.1.0-alpha.40
 
 - Replace scalar horizontal-speed prediction with a yaw-aware X/Z velocity-vector simulation.

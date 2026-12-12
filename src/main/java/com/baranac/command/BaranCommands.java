@@ -2,6 +2,8 @@ package com.baranac.command;
 
 import com.baranac.antixray.AntiXray;
 import com.baranac.checks.BanService;
+import com.baranac.checks.GrimFlagBridge;
+import com.baranac.checks.MovementPredictionEngine;
 import com.baranac.checks.PlayerViolationService;
 import com.baranac.checks.UnifiedDetectionEngine;
 import com.baranac.config.BaranConfig;
@@ -43,6 +45,12 @@ public final class BaranCommands {
                                             + " | XrayDetector=" + BaranConfig.isAntiXrayDetectionEnabled()
                                             + " | ChunkPaletteFallbacks=" + AntiXray.getChunkPaletteFallbackCount()
                                             + " | ChunkBufferResizes=" + AntiXray.getChunkSectionBufferResizeCount()), false);
+                            ctx.getSource().sendFeedback(() -> Text.literal(
+                                    "[BaranAC] GrimBridge: " + GrimFlagBridge.diagnostics()), false);
+                            ctx.getSource().sendFeedback(() -> Text.literal(
+                                    "[BaranAC] NativeMovement: " + MovementPredictionEngine.diagnostics()), false);
+                            ctx.getSource().sendFeedback(() -> Text.literal(
+                                    "[BaranAC] UnifiedPipeline: " + UnifiedDetectionEngine.diagnostics()), false);
                             return 1;
                         }))
                         .then(CommandManager.literal("reload").executes(ctx -> {

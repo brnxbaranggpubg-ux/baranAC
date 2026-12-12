@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The single BaranAC adjudication engine.
@@ -58,6 +59,14 @@ public final class UnifiedDetectionEngine {
     private static final int REQUIRED_NOWEB_SAMPLES = 3;
 
     private static final Map<UUID, PlayerState> STATES = new ConcurrentHashMap<>();
+    private static final AtomicLong SUBMISSIONS = new AtomicLong();
+    private static final AtomicLong CLASSIFIED = new AtomicLong();
+    private static final AtomicLong UNKNOWN_SOURCES = new AtomicLong();
+    private static final AtomicLong SOURCE_COOLDOWN_DROPS = new AtomicLong();
+    private static final AtomicLong ACCEPTED_OBSERVATIONS = new AtomicLong();
+    private static final AtomicLong CONFIRMED_EVALUATIONS = new AtomicLong();
+    private static final AtomicLong EMITTED_FLAGS = new AtomicLong();
+    private static final AtomicLong DOMAIN_COOLDOWN_DROPS = new AtomicLong();
 
     private UnifiedDetectionEngine() {}
 
@@ -71,11 +80,16 @@ public final class UnifiedDetectionEngine {
      * by a per-source cooldown and do not become independent families.
      */
     public static void submit(ServerPlayerEntity player, String source, String details) {
+        SUBMISSIONS.incrementAndGet();
         if (player == null || !BaranConfig.isEnabled()) return;
 
         String safeSource = normalize(source);
         Classification classification = classify(safeSource);
-        if (classification == null) return;
+        if (classification == null) {
+            UNKNOWN_SOURCES.incrementAndGet();
+            return;
+        }
+        CLASSIFIED.incrementAndGet();
 
         long now = System.nanoTime();
         PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
@@ -85,6 +99,7 @@ public final class UnifiedDetectionEngine {
         synchronized (state) {
             Long previousSourceTime = state.lastSourceTimes.get(safeSource);
             if (previousSourceTime != null && now - previousSourceTime < SOURCE_COOLDOWN_NANOS) {
+                SOURCE_COOLDOWN_DROPS.incrementAndGet();
                 return;
             }
             state.lastSourceTimes.put(safeSource, now);
@@ -93,21 +108,28 @@ public final class UnifiedDetectionEngine {
             trim(history, now);
             history.addLast(new Observation(now, safeSource, classification.family,
                     classification.weight, clean(details)));
+            ACCEPTED_OBSERVATIONS.incrementAndGet();
             while (history.size() > 32) history.removeFirst();
 
             Evaluation evaluation = evaluate(classification.domain, history);
             long lastEmission = state.lastDomainEmission.getOrDefault(classification.domain, 0L);
-            if (evaluation.confirmed && now - lastEmission >= DOMAIN_COOLDOWN_NANOS) {
-                state.lastDomainEmission.put(classification.domain, now);
-                unifiedDetails = evaluation.describe(classification.domain);
-                history.clear();
-                emit = true;
+            if (evaluation.confirmed) {
+                CONFIRMED_EVALUATIONS.incrementAndGet();
+                if (now - lastEmission >= DOMAIN_COOLDOWN_NANOS) {
+                    state.lastDomainEmission.put(classification.domain, now);
+                    unifiedDetails = evaluation.describe(classification.domain);
+                    history.clear();
+                    emit = true;
+                } else {
+                    DOMAIN_COOLDOWN_DROPS.incrementAndGet();
+                }
             }
         }
 
         if (emit) {
             PlayerViolationService.recordUnifiedFlag(player,
                     classification.domain.storageKey, unifiedDetails);
+            EMITTED_FLAGS.incrementAndGet();
         }
     }
 
@@ -143,21 +165,20 @@ public final class UnifiedDetectionEngine {
     }
 
     /**
-     * Samples movement packet cadence after vanilla has processed each packet.
-     * A short burst is not enough: only a sustained rate above 32 packets per
-     * 1.5 seconds feeds the shared Timer evidence channel.
+     * Samples processed movement packet cadence. A sustained, nearly regular
+     * rate above vanilla 20 TPS is required; short lag bursts are not evidence.
      */
     public static void recordMovementPacket(ServerPlayerEntity player) {
         if (!eligible(player)) return;
 
         long now = System.nanoTime();
         PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
-        boolean report;
+        boolean report = false;
         String evidence = "";
 
         synchronized (state) {
             while (!state.movementPacketTimes.isEmpty()
-                    && now - state.movementPacketTimes.peekFirst() > 1_500_000_000L) {
+                    && now - state.movementPacketTimes.peekFirst() > 1_800_000_000L) {
                 state.movementPacketTimes.removeFirst();
             }
             state.movementPacketTimes.addLast(now);
@@ -165,11 +186,18 @@ public final class UnifiedDetectionEngine {
                 state.movementPacketTimes.removeFirst();
             }
 
-            report = state.movementPacketTimes.size() >= 48;
+            long[] times = state.movementPacketTimes.stream()
+                    .mapToLong(Long::longValue).toArray();
+            TimerEvidencePolicy.Result result = TimerEvidencePolicy.evaluate(times);
+            report = result.suspicious()
+                    && now - state.lastTimerReport >= 1_500_000_000L;
             if (report) {
+                state.lastTimerReport = now;
                 evidence = String.format(Locale.ROOT,
-                        "processed movement packet rate=%d/1500ms; threshold=48; sustained window",
-                        state.movementPacketTimes.size());
+                        "sustained movement packet rate; packets=%d; span=%.1fms; " +
+                        "mean-interval=%.2fms; interval-cv=%.3f",
+                        result.packets(), result.spanMillis(),
+                        result.meanIntervalMillis(), result.coefficientOfVariation());
             }
         }
 
@@ -184,6 +212,17 @@ public final class UnifiedDetectionEngine {
         return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; nativeMovement=PacketPredictor(Speed/Spider/NoWeb); setback="
                 + (BaranConfig.isMovementSetbackEnabled() ? "on" : "off")
                 + "; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
+    }
+
+    public static String diagnostics() {
+        return "submitted=" + SUBMISSIONS.get()
+                + " classified=" + CLASSIFIED.get()
+                + " unknown=" + UNKNOWN_SOURCES.get()
+                + " observations=" + ACCEPTED_OBSERVATIONS.get()
+                + " sourceCooldownDrops=" + SOURCE_COOLDOWN_DROPS.get()
+                + " confirmed=" + CONFIRMED_EVALUATIONS.get()
+                + " emitted=" + EMITTED_FLAGS.get()
+                + " domainCooldownDrops=" + DOMAIN_COOLDOWN_DROPS.get();
     }
 
     private static void onWorldTick(ServerWorld world) {
@@ -581,7 +620,13 @@ public final class UnifiedDetectionEngine {
         boolean sustainedSingleSource = maxRepeats >= repeatedThreshold && score >= threshold + repeatBonus;
         boolean highConfidenceNativeMovement = domain == Domain.MOVEMENT
                 && history.stream().anyMatch(observation -> observation.weight >= 2.35D);
-        return new Evaluation(independentAgreement || sustainedSingleSource || highConfidenceNativeMovement,
+        // Grim has already applied its internal violation-level threshold before
+        // calling Check.alert. Do not require a second, slower BaranAC evidence
+        // cycle to forward an individual successful Grim check alert.
+        boolean trustedGrimAlert = history.stream()
+                .anyMatch(observation -> observation.source.startsWith("grim_"));
+        return new Evaluation(independentAgreement || sustainedSingleSource
+                || highConfidenceNativeMovement || trustedGrimAlert,
                 score, families.size(), sources, history);
     }
 
@@ -630,6 +675,7 @@ public final class UnifiedDetectionEngine {
         private long lastWallReport;
         private long lastSpeedReport;
         private long lastNoWebReport;
+        private long lastTimerReport;
 
         private PlayerState() {
             for (Domain domain : Domain.values()) {

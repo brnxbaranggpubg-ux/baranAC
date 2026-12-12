@@ -4,24 +4,17 @@ import net.minecraft.util.PlayerInput;
 import net.minecraft.util.math.Vec3d;
 
 /**
- * Vector movement model for Minecraft 1.21.4.
- *
- * Vanilla normalizes the full two-axis input before rotating it by yaw.
- * Therefore diagonal input has unit length, not 1/sqrt(2) speed. Sprint and
- * potion modifiers are already reflected in the effective MOVEMENT_SPEED
- * attribute supplied by the server, so they must not be multiplied twice.
+ * Vanilla-aligned horizontal player movement model for Minecraft 1.21.4.
+ * Ground acceleration uses the effective server movement-speed attribute.
+ * Air acceleration uses PlayerEntity.getOffGroundSpeed(), read from the live
+ * vanilla player instance through a Mixin invoker.
  */
 final class MovementPhysicsModel {
     private static final double GROUND_ACCELERATION_FACTOR = 0.21600002D;
-    private static final double AIR_ACCELERATION_FACTOR = 0.02D;
     private static final double HORIZONTAL_AIR_DRAG = 0.91D;
 
     private MovementPhysicsModel() {}
 
-    /**
-     * Converts the PlayerInput axes to a normalized world-space direction.
-     * Minecraft yaw 0 faces +Z; positive yaw rotates toward -X.
-     */
     static Vec3d inputDirection(PlayerInput input, float yawDegrees) {
         if (input == null) return Vec3d.ZERO;
 
@@ -33,7 +26,6 @@ final class MovementPhysicsModel {
         double magnitudeSquared = forward * forward + sideways * sideways;
         if (magnitudeSquared < 1.0E-8D) return Vec3d.ZERO;
 
-        // Vanilla normalizes combined forward/sideways input to length 1.
         double inverseLength = 1.0D / Math.sqrt(magnitudeSquared);
         forward *= inverseLength;
         sideways *= inverseLength;
@@ -41,7 +33,6 @@ final class MovementPhysicsModel {
         double yaw = Math.toRadians(yawDegrees);
         double sin = Math.sin(yaw);
         double cos = Math.cos(yaw);
-
         double worldX = sideways * cos - forward * sin;
         double worldZ = forward * cos + sideways * sin;
         return new Vec3d(worldX, 0.0D, worldZ);
@@ -53,34 +44,34 @@ final class MovementPhysicsModel {
     }
 
     /**
-     * Calculates per-tick acceleration. MOVEMENT_SPEED already includes
-     * sprint and potion modifiers. The sneak attribute is applied only while
-     * sneaking; no second sprint multiplier is added here.
+     * Ground: vanilla friction-adjusted movement attribute.
+     * Air: the player's actual vanilla off-ground input speed, not
+     * MOVEMENT_SPEED * 0.02 (which underestimates player air acceleration).
      */
-    static double acceleration(double movementAttribute, boolean sneaking,
-                               double sneakSpeedAttribute, boolean grounded,
-                               double slipperiness, double itemUseMultiplier) {
-        double effectiveMovement = clamp(movementAttribute, 0.001D, 4.0D);
-        if (sneaking) {
-            effectiveMovement *= clamp(sneakSpeedAttribute, 0.05D, 1.0D);
-        }
-
-        double movementFactor;
+    static double acceleration(double movementAttribute, double offGroundSpeed,
+                               boolean sneaking, double sneakSpeedAttribute,
+                               boolean grounded, double slipperiness,
+                               double itemUseMultiplier) {
+        double effectiveMovement;
         if (grounded) {
+            effectiveMovement = clamp(movementAttribute, 0.001D, 4.0D);
+            if (sneaking) {
+                effectiveMovement *= clamp(sneakSpeedAttribute, 0.05D, 1.0D);
+            }
             double friction = Math.max(0.10D, slipperiness);
-            movementFactor = GROUND_ACCELERATION_FACTOR / (friction * friction * friction);
+            effectiveMovement *= GROUND_ACCELERATION_FACTOR
+                    / (friction * friction * friction);
         } else {
-            movementFactor = AIR_ACCELERATION_FACTOR;
+            effectiveMovement = clamp(offGroundSpeed, 0.0D, 1.0D);
         }
 
-        return clamp(effectiveMovement * movementFactor
+        return clamp(effectiveMovement
                 * clamp(itemUseMultiplier, 0.10D, 1.0D), 0.0D, 1.5D);
     }
 
     /**
-     * Simulates one or more vanilla-like horizontal movement steps. For each
-     * step, input acceleration is applied first, that velocity produces the
-     * displacement, then horizontal friction is applied to the carried velocity.
+     * Advances vector momentum for the requested number of unchanged-input
+     * ticks. The caller must rebase instead when input or yaw changed mid-gap.
      */
     static Prediction simulate(Vec3d initialVelocity, Vec3d inputDirection,
                                double acceleration, double drag, int ticks) {
