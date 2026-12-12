@@ -112,13 +112,10 @@ public final class MovementPredictionEngine {
             boolean wasOnGround = state.lastOnGround;
             boolean groundedForModel = onGround || wasOnGround;
 
-            // The input Mixin records the actual PlayerInputC2SPacket. Do not
-            // refresh its timestamp from movement packets: that would keep an
-            // old pressed key alive when no new input packet has arrived.
+            // PLAYER_INPUT is sent when key states change, not as a required
+            // per-tick heartbeat. Preserve the last known state until a release
+            // packet arrives; expiring it would misread a continuously held W key.
             PlayerInput currentInput = state.input;
-            if (currentInput != null && tick - state.lastInputTick > 2L) {
-                currentInput = null;
-            }
 
             BlockPos supportPos = BlockPos.ofFloored(
                     player.getX(), player.getY() - 0.05D, player.getZ());
