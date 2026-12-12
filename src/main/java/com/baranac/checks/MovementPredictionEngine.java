@@ -341,21 +341,20 @@ public final class MovementPredictionEngine {
             }
 
             state.webTicks = insideCobweb ? Math.min(1200, state.webTicks + elapsedTicks) : 0;
-            // Vanilla cobweb contact applies a strong per-axis slowdown.
-            // Ignore only the initial entry sample: the first packet may contain
-            // the motion that crossed into the web before its slowdown takes effect.
+            // Cobweb movement is adjudicated independently of the general Speed
+            // warmup and impulse grace. The first entry sample is allowed; the next
+            // movement inside the web is checked immediately against vanilla slowdown.
             double webExpectedDistance = predictedDistance * 0.25D + networkAllowance;
-            double impulseAllowance = state.impulseGraceTicks > 0
-                    ? Math.min(0.15D, predictedDistance * 0.50D) : 0.0D;
-            boolean sustainedWebMovement = insideCobweb && state.webTicks >= 2
-                    && (currentInsideCobweb || previousInsideCobweb);
-            boolean fastSinglePacketWebCrossing = sweptAcrossCobweb
-                    && !currentInsideCobweb && !previousInsideCobweb
-                    && horizontalDistance > predictedDistance * 0.75D + networkAllowance;
-            boolean noWebOutlier = extremeCobwebTraversal
-                    || fastSinglePacketWebCrossing
-                    || (sustainedWebMovement
-                    && horizontalDistance > webExpectedDistance + 0.02D + impulseAllowance);
+            boolean noWebOutlier = NoWebEvidencePolicy.shouldFlag(
+                    extremeCobwebTraversal,
+                    currentInsideCobweb,
+                    previousInsideCobweb,
+                    sweptAcrossCobweb,
+                    state.webTicks,
+                    horizontalDistance,
+                    predictedDistance,
+                    networkAllowance,
+                    state.impulseGraceTicks > 0);
 
             state.noWebSamples = noWebOutlier
                     ? Math.min(32, state.noWebSamples + 1)
