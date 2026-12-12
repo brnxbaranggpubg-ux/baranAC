@@ -491,7 +491,12 @@ tasks.register('verifyReleaseVersion') {
                     || !movementPredictorSource.contains('intersectsCobweb')
                     || !movementPredictorSource.contains('hasHorizontalWallContact')
                     || !movementModelSource.contains('PlayerInput')
-                    || !movementModelSource.contains('GROUND_ACCELERATION_BASE')
+                    || !movementModelSource.contains('GROUND_ACCELERATION_FACTOR')
+                    || !movementModelSource.contains('inputDirection')
+                    || !movementPredictorSource.contains('prediction.endingVelocity()')
+                    || !movementPredictorSource.contains('state.lastSafePosition')
+                    || !movementPredictorSource.contains('SPEED_SAMPLES_REQUIRED = 3')
+                    || !movementEngineSource.contains('(flyReport || speedReport || wallReport || noWebReport)')
                     || !movementEngineSource.contains('PacketPredictor(Speed/Spider/NoWeb)')) {
                 throw new GradleException('Packet-driven Speed/Spider/NoWeb predictor, potion-aware attribute model or packet hooks are incomplete.')
             }
