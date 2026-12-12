@@ -469,9 +469,12 @@ tasks.register('verifyReleaseVersion') {
             def movementPredictorClass = jarFile.getEntry('com/baranac/checks/MovementPredictionEngine.class')
             def movementPhysicsModelClass = jarFile.getEntry('com/baranac/checks/MovementPhysicsModel.class')
             def timerEvidencePolicyClass = jarFile.getEntry('com/baranac/checks/TimerEvidencePolicy.class')
+            def noWebEvidencePolicyClass = jarFile.getEntry('com/baranac/checks/NoWebEvidencePolicy.class')
             def movementAccessorClass = jarFile.getEntry('com/baranac/mixin/PlayerEntityMovementAccessor.class')
+            def cobwebCollisionMixinClass = jarFile.getEntry('com/baranac/mixin/CobwebBlockCollisionMixin.class')
             if (movementPolicyClass == null || movementPredictorClass == null || movementPhysicsModelClass == null
-                    || timerEvidencePolicyClass == null || movementAccessorClass == null) {
+                    || timerEvidencePolicyClass == null || noWebEvidencePolicyClass == null
+                    || movementAccessorClass == null || cobwebCollisionMixinClass == null) {
                 throw new GradleException('Release JAR is missing one or more native movement predictor classes.')
             }
             def movementEngineSource = file('src/main/java/com/baranac/checks/UnifiedDetectionEngine.java').getText('UTF-8')
@@ -479,13 +482,20 @@ tasks.register('verifyReleaseVersion') {
             def movementPredictorSource = file('src/main/java/com/baranac/checks/MovementPredictionEngine.java').getText('UTF-8')
             def movementModelSource = file('src/main/java/com/baranac/checks/MovementPhysicsModel.java').getText('UTF-8')
             def movementMixinSource = file('src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java').getText('UTF-8')
+            def cobwebMixinSource = file('src/main/java/com/baranac/mixin/CobwebBlockCollisionMixin.java').getText('UTF-8')
+            def noWebPolicySource = file('src/main/java/com/baranac/checks/NoWebEvidencePolicy.java').getText('UTF-8')
+            def violationServiceSource = file('src/main/java/com/baranac/checks/PlayerViolationService.java').getText('UTF-8')
             def grimBridgeSource = file('src/main/java/com/baranac/checks/GrimFlagBridge.java').getText('UTF-8')
             def grimMixinSource = file('src/main/java/com/baranac/mixin/GrimCheckFlagMixin.java').getText('UTF-8')
             def mixinConfigSource = jarFile.getInputStream(mixinsEntry).getText('UTF-8')
             if (!grimBridgeSource.contains('CHECK_INSTANCES')
                     || !grimBridgeSource.contains('ALERT_HOOKS')
                     || !grimMixinSource.contains('recordCheckConstructed')
-                    || !mixinConfigSource.contains('PlayerEntityMovementAccessor')) {
+                    || !mixinConfigSource.contains('PlayerEntityMovementAccessor')
+                    || !mixinConfigSource.contains('CobwebBlockCollisionMixin')
+                    || !cobwebMixinSource.contains('onEntityCollision')
+                    || !cobwebMixinSource.contains('recordCobwebCollision')
+                    || !violationServiceSource.contains('urgentMovement')) {
                 throw new GradleException('Movement accessor or Grim bridge diagnostics Mixin is not registered.')
             }
             if (!movementEngineSource.contains('Physics_NoWeb')
@@ -498,6 +508,15 @@ tasks.register('verifyReleaseVersion') {
                     || !movementMixinSource.contains('MovementPredictionEngine.recordAcceptedMove')
                     || !movementMixinSource.contains('onPlayerInput')
                     || !movementMixinSource.contains('MovementPredictionEngine.recordMovementPacket')
+                    || !movementMixinSource.contains('shouldCancelPositionPacket')
+                    || !movementMixinSource.contains('cancellable = true')
+                    || !movementPredictorSource.contains('MOVEMENT_LOCK_TICKS = 6')
+                    || !movementPredictorSource.contains('NOWEB_SAMPLES_REQUIRED = 1')
+                    || !movementPredictorSource.contains('SPEED_SAMPLES_REQUIRED = 2')
+                    || !movementPredictorSource.contains('NoWebEvidencePolicy.shouldFlag')
+                    || !movementPredictorSource.contains('extremeCobwebTraversal')
+                    || !movementPredictorSource.contains('positionLockUntilTick')
+                    || !noWebPolicySource.contains('singlePacketCrossingLimit')
                     || !movementPredictorSource.contains('baranac$getOffGroundSpeed()')
                     || !movementPredictorSource.contains('tickDeltaLong > 3L')
                     || !movementPredictorSource.contains('elapsedTicks > 1')
@@ -515,7 +534,7 @@ tasks.register('verifyReleaseVersion') {
                     || !file('src/main/java/com/baranac/mixin/PlayerEntityMovementAccessor.java').getText('UTF-8').contains('@Invoker("getOffGroundSpeed")')
                     || !movementPredictorSource.contains('prediction.endingVelocity()')
                     || !movementPredictorSource.contains('state.lastSafePosition')
-                    || !movementPredictorSource.contains('SPEED_SAMPLES_REQUIRED = 3')
+                    || !movementPredictorSource.contains('SPEED_SAMPLES_REQUIRED = 2')
                     || !movementEngineSource.contains('(flyReport || speedReport || wallReport || noWebReport)')
                     || !movementEngineSource.contains('PacketPredictor(Speed/Spider/NoWeb)')) {
                 throw new GradleException('Packet-driven Speed/Spider/NoWeb predictor, potion-aware attribute model or packet hooks are incomplete.')

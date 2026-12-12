@@ -92,7 +92,14 @@ public final class PlayerViolationService {
         String alertKey = id.toString();
         long now = System.currentTimeMillis();
         long previous = ALERT_TIMES.getOrDefault(alertKey, 0L);
-        if (now - previous >= BaranConfig.alertCooldownMillis()) {
+        boolean urgentMovement = "Unified_Movement".equals(keyModule)
+                && evidence != null
+                && (evidence.contains("Physics_NoWeb")
+                || evidence.contains("Physics_Speed")
+                || evidence.contains("Physics_Spider"));
+        long effectiveCooldown = urgentMovement
+                ? 300L : BaranConfig.alertCooldownMillis();
+        if (now - previous >= effectiveCooldown) {
             ALERT_TIMES.put(alertKey, now);
             String displayModule = displayModule(keyModule);
             String detail = clean(evidence);

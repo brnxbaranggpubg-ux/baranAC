@@ -1,3 +1,15 @@
+## BaranAC 0.1.0-alpha.42
+
+- Reduce native Speed confirmation from three accepted samples to two; add an immediate short position lock after any confirmed Speed/Spider/NoWeb flag.
+- The lock sends a server correction to the last safe position (or current position when setback is disabled) and cancels subsequent position-changing movement packets for six server ticks. Look-only packets are still allowed.
+- Replace the NoWeb three-sample / three-tick warmup / one-second cooldown with one strong sample after the first entry tick, and a dedicated 200 ms report cooldown.
+- Add a swept bounding-box test so a very fast one-packet traversal through cobwebs is not discarded as a generic teleport/rebase. Large accepted movement that crosses a cobweb now reaches the NoWeb detector.
+- Track the actual server-side CobwebBlock collision callback and expose cobweb-contact, movement-lock and blocked-position-packet counters in /baranac status.
+- Send NoWeb/Speed/Spider staff alerts with a dedicated short cooldown instead of waiting behind the general per-player alert cooldown.
+- Extract the NoWeb evidence gate into a testable policy. Add tests for entry grace, sustained web movement, single-packet transit, very large swept traversal, impulse allowance and network tolerance.
+
+Validation target: Java 21 / Fabric 1.21.4 build, JUnit, Mixin/refmap checks, nested dependency/license checks and release JAR integrity. Live server validation remains required to measure real false positives and verify the lock behavior under the exact client/server setup.
+
 ## BaranAC 0.1.0-alpha.41
 
 - Fix airborne Speed blind spot: the predictor now reads the live vanilla PlayerEntity off-ground input speed via a Mixin invoker instead of multiplying the ground movement attribute by an approximate constant.

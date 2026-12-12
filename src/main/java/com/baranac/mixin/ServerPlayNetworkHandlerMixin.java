@@ -17,6 +17,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ServerPlayNetworkHandlerMixin {
     @Shadow public ServerPlayerEntity player;
 
+    @Inject(method = "onPlayerMove", at = @At("HEAD"), cancellable = true)
+    private void baranac$blockFlaggedPositionPacket(PlayerMoveC2SPacket packet, CallbackInfo ci) {
+        if (packet.changesPosition() && MovementPredictionEngine.shouldCancelPositionPacket(player)) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "onPlayerMove", at = @At("TAIL"))
     private void baranac$recordMovementAndRotation(PlayerMoveC2SPacket packet, CallbackInfo ci) {
         MovementPredictionEngine.recordMovementPacket(player, packet.changesPosition());

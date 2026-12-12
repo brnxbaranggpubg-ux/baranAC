@@ -5,6 +5,7 @@
   "mixins": [
     "ServerPlayNetworkHandlerMixin",
     "PlayerEntityMovementAccessor",
+    "CobwebBlockCollisionMixin",
     "ServerPlayerEntityCombatMixin",
     "GrimCheckFlagMixin",
     "ChunkDataMixin",

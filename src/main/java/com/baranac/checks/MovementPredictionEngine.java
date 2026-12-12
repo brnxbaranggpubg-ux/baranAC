@@ -32,11 +32,13 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class MovementPredictionEngine {
     private static final Map<UUID, PlayerState> STATES = new ConcurrentHashMap<>();
 
-    private static final int SPEED_SAMPLES_REQUIRED = 3;
+    private static final int SPEED_SAMPLES_REQUIRED = 2;
     private static final int SPIDER_SAMPLES_REQUIRED = 3;
-    private static final int NOWEB_SAMPLES_REQUIRED = 3;
+    private static final int NOWEB_SAMPLES_REQUIRED = 1;
     private static final int JOIN_WARMUP_TICKS = 3;
-    private static final long REPORT_COOLDOWN_NANOS = 1_000_000_000L;
+    private static final int MOVEMENT_LOCK_TICKS = 6;
+    private static final long REPORT_COOLDOWN_NANOS = 300_000_000L;
+    private static final long NOWEB_REPORT_COOLDOWN_NANOS = 200_000_000L;
 
     private static final AtomicLong INPUT_PACKETS = new AtomicLong();
     private static final AtomicLong MOVEMENT_PACKETS = new AtomicLong();
@@ -47,6 +49,9 @@ public final class MovementPredictionEngine {
     private static final AtomicLong NOWEB_FLAGS = new AtomicLong();
     private static final AtomicLong SETBACKS = new AtomicLong();
     private static final AtomicLong REBASES = new AtomicLong();
+    private static final AtomicLong BLOCKED_POSITION_PACKETS = new AtomicLong();
+    private static final AtomicLong LOCK_EVENTS = new AtomicLong();
+    private static final AtomicLong COBWEB_COLLISIONS = new AtomicLong();
 
     private MovementPredictionEngine() {}
 
@@ -78,6 +83,35 @@ public final class MovementPredictionEngine {
         }
     }
 
+    public static void recordCobwebCollision(ServerPlayerEntity player) {
+        if (player == null || !BaranConfig.isEnabled()) return;
+        PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
+        synchronized (state) {
+            state.lastCobwebCollisionTick = player.getServerWorld().getTime();
+            COBWEB_COLLISIONS.incrementAndGet();
+        }
+    }
+
+    /**
+     * Called at the HEAD of onPlayerMove. Position packets are rejected during
+     * the short corrective lock after a confirmed movement violation; look-only
+     * packets remain available so the player is not permanently frozen.
+     */
+    public static boolean shouldCancelPositionPacket(ServerPlayerEntity player) {
+        if (player == null) return false;
+        PlayerState state = STATES.get(player.getUuid());
+        if (state == null) return false;
+        synchronized (state) {
+            long tick = player.getServerWorld().getTime();
+            if (state.positionLockUntilTick <= tick) {
+                state.positionLockUntilTick = 0L;
+                return false;
+            }
+            BLOCKED_POSITION_PACKETS.incrementAndGet();
+            return true;
+        }
+    }
+
     public static String diagnostics() {
         return "movementPackets=" + MOVEMENT_PACKETS.get()
                 + " positionPackets=" + POSITION_PACKETS.get()
@@ -87,7 +121,10 @@ public final class MovementPredictionEngine {
                 + " spiderFlags=" + SPIDER_FLAGS.get()
                 + " noWebFlags=" + NOWEB_FLAGS.get()
                 + " setbacks=" + SETBACKS.get()
-                + " rebases=" + REBASES.get();
+                + " rebases=" + REBASES.get()
+                + " lockEvents=" + LOCK_EVENTS.get()
+                + " blockedPositionPackets=" + BLOCKED_POSITION_PACKETS.get()
+                + " cobwebCollisions=" + COBWEB_COLLISIONS.get();
     }
 
     /** Called at TAIL of vanilla onPlayerMove, after server-side movement validation. */
@@ -124,13 +161,34 @@ public final class MovementPredictionEngine {
             }
 
             Vec3d delta = position.subtract(state.lastPosition);
-            if (delta.lengthSquared() > 16.0D) {
-                // A real teleport/correction starts a new safe-position epoch.
+            double previousOffsetX = state.lastPosition.x - position.x;
+            double previousOffsetY = state.lastPosition.y - position.y;
+            double previousOffsetZ = state.lastPosition.z - position.z;
+            Box currentBox = player.getBoundingBox();
+            Box previousBox = currentBox.offset(previousOffsetX, previousOffsetY, previousOffsetZ);
+            Box sweptBox = new Box(
+                    Math.min(currentBox.minX, previousBox.minX),
+                    Math.min(currentBox.minY, previousBox.minY),
+                    Math.min(currentBox.minZ, previousBox.minZ),
+                    Math.max(currentBox.maxX, previousBox.maxX),
+                    Math.max(currentBox.maxY, previousBox.maxY),
+                    Math.max(currentBox.maxZ, previousBox.maxZ));
+            boolean currentInsideCobweb = BaranConfig.isNoWebCheckEnabled()
+                    && intersectsCobweb(world, currentBox);
+            boolean previousInsideCobweb = BaranConfig.isNoWebCheckEnabled()
+                    && intersectsCobweb(world, previousBox);
+            boolean sweptAcrossCobweb = BaranConfig.isNoWebCheckEnabled()
+                    && intersectsCobweb(world, sweptBox);
+            boolean extremeCobwebTraversal = delta.lengthSquared() > 16.0D && sweptAcrossCobweb;
+            if (delta.lengthSquared() > 16.0D && !extremeCobwebTraversal) {
+                // Keep the conservative teleport rebase only when the accepted
+                // path did not intersect cobwebs. A high-speed NoWeb traverse
+                // must reach the detector instead of being silently rebased.
                 state.reset(position, world, tick, player.getPlayerInput(),
                         MovementPhysicsModel.horizontal(player.getVelocity()), player.getYaw());
                 return;
             }
-            if (tickDeltaLong > 3L) {
+            if (tickDeltaLong > 3L && !extremeCobwebTraversal) {
                 state.rebaseAfterGap(position, world, tick, player.isOnGround(), player.getYaw());
                 REBASES.incrementAndGet();
                 return;
@@ -145,7 +203,8 @@ public final class MovementPredictionEngine {
 
             // Reconstruct stable 2-3 tick windows, but do not assume one input/yaw
             // existed for the whole gap when a key, direction or ground state changed.
-            if (elapsedTicks > 1 && (state.inputRevision != state.lastEvaluatedInputRevision
+            if (elapsedTicks > 1 && !extremeCobwebTraversal
+                    && (state.inputRevision != state.lastEvaluatedInputRevision
                     || state.yawChangedSinceLastPosition
                     || player.isOnGround() != state.lastOnGround)) {
                 state.rebaseAfterGap(position, world, tick, player.isOnGround(), player.getYaw());
@@ -225,8 +284,11 @@ public final class MovementPredictionEngine {
                     ? 1.0D : movementAttribute / baseMovementAttribute;
 
             boolean inWaterOrLava = player.isTouchingWater() || player.isInLava();
-            boolean insideCobweb = BaranConfig.isNoWebCheckEnabled()
-                    && intersectsCobweb(world, player.getBoundingBox());
+            boolean callbackCobwebContact = state.lastCobwebCollisionTick != Long.MIN_VALUE
+                    && tick - state.lastCobwebCollisionTick <= 1L;
+            boolean insideCobweb = currentInsideCobweb || previousInsideCobweb
+                    || (callbackCobwebContact && sweptAcrossCobweb)
+                    || (sweptAcrossCobweb && extremeCobwebTraversal);
 
             if (player.hurtTime > 0) state.impulseGraceTicks = 5;
             else state.impulseGraceTicks = Math.max(0, state.impulseGraceTicks - elapsedTicks);
@@ -279,18 +341,26 @@ public final class MovementPredictionEngine {
             }
 
             state.webTicks = insideCobweb ? Math.min(1200, state.webTicks + elapsedTicks) : 0;
+            // Cobweb movement is adjudicated independently of the general Speed
+            // warmup and impulse grace. The first entry sample is allowed; the next
+            // movement inside the web is checked immediately against vanilla slowdown.
             double webExpectedDistance = predictedDistance * 0.25D + networkAllowance;
-            boolean noWebOutlier = insideCobweb
-                    && state.webTicks > 3
-                    && state.warmupTicks == 0
-                    && state.impulseGraceTicks == 0
-                    && horizontalDistance > webExpectedDistance + 0.02D;
+            boolean noWebOutlier = NoWebEvidencePolicy.shouldFlag(
+                    extremeCobwebTraversal,
+                    currentInsideCobweb,
+                    previousInsideCobweb,
+                    sweptAcrossCobweb,
+                    state.webTicks,
+                    horizontalDistance,
+                    predictedDistance,
+                    networkAllowance,
+                    state.impulseGraceTicks > 0);
 
             state.noWebSamples = noWebOutlier
                     ? Math.min(32, state.noWebSamples + 1)
                     : Math.max(0, state.noWebSamples - 1);
             if (state.noWebSamples >= NOWEB_SAMPLES_REQUIRED
-                    && now - state.lastNoWebReport >= REPORT_COOLDOWN_NANOS) {
+                    && now - state.lastNoWebReport >= NOWEB_REPORT_COOLDOWN_NANOS) {
                 state.lastNoWebReport = now;
                 noWebFlag = true;
                 noWebEvidence = String.format(java.util.Locale.ROOT,
@@ -351,9 +421,16 @@ public final class MovementPredictionEngine {
             }
 
             boolean confirmedMovementFlag = speedFlag || spiderFlag || noWebFlag;
-            if (confirmedMovementFlag && BaranConfig.isMovementSetbackEnabled()) {
-                setbackPosition = state.lastSafePosition != null
-                        ? state.lastSafePosition : state.lastPosition;
+            if (confirmedMovementFlag) {
+                // Correct immediately, then reject further position packets for a
+                // short server-tick window. If setback is disabled, lock at the
+                // accepted position instead of rewinding to the last safe point.
+                state.positionLockUntilTick = Math.max(
+                        state.positionLockUntilTick, tick + MOVEMENT_LOCK_TICKS);
+                LOCK_EVENTS.incrementAndGet();
+                setbackPosition = BaranConfig.isMovementSetbackEnabled()
+                        ? (state.lastSafePosition != null ? state.lastSafePosition : state.lastPosition)
+                        : position;
                 setback = setbackPosition != null;
                 if (setback) {
                     state.resetMotion(setbackPosition, world, tick, currentInput, Vec3d.ZERO, player.getYaw());
@@ -493,11 +570,15 @@ public final class MovementPredictionEngine {
         private long lastSpeedReport;
         private long lastSpiderReport;
         private long lastNoWebReport;
+        private long lastCobwebCollisionTick = Long.MIN_VALUE;
+        private long positionLockUntilTick;
 
         private void reset(Vec3d position, ServerWorld world, long tick,
                            PlayerInput input, Vec3d initialVelocity, float yaw) {
             resetMotion(position, world, tick, input, initialVelocity, yaw);
             lastSafePosition = position;
+            positionLockUntilTick = 0L;
+            lastCobwebCollisionTick = Long.MIN_VALUE;
             warmupTicks = JOIN_WARMUP_TICKS;
         }
 
