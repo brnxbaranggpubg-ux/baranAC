@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "ServerPlayNetworkHandlerMixin",
+    "PlayerEntityMovementAccessor",
     "ServerPlayerEntityCombatMixin",
     "GrimCheckFlagMixin",
     "ChunkDataMixin",
