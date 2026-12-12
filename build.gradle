@@ -501,7 +501,7 @@ tasks.register('verifyReleaseVersion') {
                     || !movementPredictorSource.contains('baranac$getOffGroundSpeed()')
                     || !movementPredictorSource.contains('tickDeltaLong > 3L')
                     || !movementPredictorSource.contains('elapsedTicks > 1')
-                    || !movementPredictorSource.contains('TimerEvidencePolicy')
+                    || !movementEngineSource.contains('TimerEvidencePolicy')
                     || !movementPredictorSource.contains('EntityAttributes.MOVEMENT_SPEED')
                     || !movementPredictorSource.contains('StatusEffects.SPEED')
                     || !movementPredictorSource.contains('StatusEffects.SLOWNESS')
