@@ -177,9 +177,8 @@ public final class MovementPredictionEngine {
             boolean movementAttributeChanged = state.lastMovementAttribute > 0.0D
                     && Math.abs(movementAttribute - state.lastMovementAttribute) > 0.0005D;
             if (movementAttributeChanged) {
-                double ratio = MovementPhysicsModel.clamp(
-                        movementAttribute / state.lastMovementAttribute, 0.50D, 2.00D);
-                state.predictedVelocity = state.predictedVelocity.multiply(ratio);
+                // Attribute changes affect newly applied ground acceleration, not
+                // the horizontal velocity already carried by the player.
                 state.attributeGraceTicks = 2;
                 state.speedSamples = 0;
             }
