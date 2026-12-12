@@ -81,10 +81,15 @@ public final class MovementPredictionEngine {
             }
 
             Vec3d delta = position.subtract(state.lastPosition);
-            if (tickDeltaLong > 3L || delta.lengthSquared() > 16.0D) {
+            if (delta.lengthSquared() > 16.0D) {
+                // A real teleport/correction starts a new safe-position epoch.
+                state.reset(position, world, tick, player.getPlayerInput(),
+                        MovementPhysicsModel.horizontal(player.getVelocity()));
+                return;
+            }
+            if (tickDeltaLong > 3L) {
                 // A delayed packet batch cannot be compared to one tick of input:
-                // rebase the model, preserve the pre-existing safe checkpoint, and
-                // warm it up again rather than punishing a legitimate packet burst.
+                // preserve the pre-existing checkpoint and warm up the model again.
                 state.rebaseAfterGap(position, world, tick, player.isOnGround());
                 return;
             }
@@ -107,11 +112,9 @@ public final class MovementPredictionEngine {
             boolean wasOnGround = state.lastOnGround;
             boolean groundedForModel = onGround || wasOnGround;
 
-            PlayerInput packetInput = player.getPlayerInput();
-            if (packetInput != null) {
-                state.input = packetInput;
-                state.lastInputTick = tick;
-            }
+            // The input Mixin records the actual PlayerInputC2SPacket. Do not
+            // refresh its timestamp from movement packets: that would keep an
+            // old pressed key alive when no new input packet has arrived.
             PlayerInput currentInput = state.input;
             if (currentInput != null && tick - state.lastInputTick > 2L) {
                 currentInput = null;
