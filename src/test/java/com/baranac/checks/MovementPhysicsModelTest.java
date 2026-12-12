@@ -1,71 +1,103 @@
 package com.baranac.checks;
 
 import net.minecraft.util.PlayerInput;
+import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class MovementPhysicsModelTest {
     @Test
-    void diagonalInputIsNormalized() {
+    void diagonalInputIsNormalizedToUnitLength() {
         PlayerInput diagonal = new PlayerInput(true, false, false, true, false, false, true);
-        assertEquals(1.0D / Math.sqrt(2.0D),
-                MovementPhysicsModel.inputStrength(diagonal), 1.0E-9D);
+        Vec3d direction = MovementPhysicsModel.inputDirection(diagonal, 0.0F);
+
+        assertEquals(1.0D, Math.hypot(direction.x, direction.z), 1.0E-9D);
+        assertEquals(1.0D / Math.sqrt(2.0D), direction.z, 1.0E-9D);
+        assertEquals(1.0D / Math.sqrt(2.0D), direction.x, 1.0E-9D);
+    }
+
+    @Test
+    void yawRotatesInputIntoWorldSpace() {
+        PlayerInput forward = new PlayerInput(true, false, false, false, false, false, true);
+        Vec3d facingSouth = MovementPhysicsModel.inputDirection(forward, 0.0F);
+        Vec3d facingWest = MovementPhysicsModel.inputDirection(forward, 90.0F);
+
+        assertEquals(0.0D, facingSouth.x, 1.0E-9D);
+        assertEquals(1.0D, facingSouth.z, 1.0E-9D);
+        assertEquals(-1.0D, facingWest.x, 1.0E-9D);
+        assertEquals(0.0D, facingWest.z, 1.0E-9D);
     }
 
     @Test
     void opposingInputsCancel() {
         PlayerInput opposed = new PlayerInput(true, true, false, false, false, false, false);
-        assertEquals(0.0D, MovementPhysicsModel.inputStrength(opposed), 1.0E-9D);
+        assertEquals(Vec3d.ZERO, MovementPhysicsModel.inputDirection(opposed, 0.0F));
     }
 
     @Test
-    void effectiveMovementAttributeScalesSpeedPotionWithoutHardcodedDoubleApplication() {
+    void effectiveMovementAttributeScalesSpeedPotionOnce() {
         double base = MovementPhysicsModel.acceleration(
-                0.10D, 1.0D, false, false, 0.30D, true, 0.60D, 1.0D);
+                0.10D, false, 0.30D, true, 0.60D, 1.0D);
         double speedOne = MovementPhysicsModel.acceleration(
-                0.12D, 1.0D, false, false, 0.30D, true, 0.60D, 1.0D);
+                0.12D, false, 0.30D, true, 0.60D, 1.0D);
         double speedTwo = MovementPhysicsModel.acceleration(
-                0.14D, 1.0D, false, false, 0.30D, true, 0.60D, 1.0D);
+                0.14D, false, 0.30D, true, 0.60D, 1.0D);
 
         assertEquals(1.20D, speedOne / base, 1.0E-9D);
         assertEquals(1.40D, speedTwo / base, 1.0E-9D);
     }
 
     @Test
-    void slownessAndSneakReduceAccelerationWhileSprintIncreasesIt() {
+    void sprintModifierIsNotMultipliedTwice() {
         double normal = MovementPhysicsModel.acceleration(
-                0.10D, 1.0D, false, false, 0.30D, true, 0.60D, 1.0D);
-        double slowness = MovementPhysicsModel.acceleration(
-                0.07D, 1.0D, false, false, 0.30D, true, 0.60D, 1.0D);
-        double sneak = MovementPhysicsModel.acceleration(
-                0.10D, 1.0D, false, true, 0.30D, true, 0.60D, 1.0D);
-        double sprint = MovementPhysicsModel.acceleration(
-                0.10D, 1.0D, true, false, 0.30D, true, 0.60D, 1.0D);
-
-        assertTrue(slowness < normal);
-        assertEquals(normal * 0.30D, sneak, 1.0E-9D);
-        assertEquals(normal * 1.30D, sprint, 1.0E-9D);
+                0.10D, false, 0.30D, true, 0.60D, 1.0D);
+        // Vanilla sprinting contributes its movement-speed attribute modifier.
+        double sprintAttribute = MovementPhysicsModel.acceleration(
+                0.13D, false, 0.30D, true, 0.60D, 1.0D);
+        assertEquals(normal * 1.30D, sprintAttribute, 1.0E-9D);
     }
 
     @Test
-    void inputAndGroundFrictionChangePredictedDistance() {
+    void sneakingAndItemUseSlowMovement() {
+        double normal = MovementPhysicsModel.acceleration(
+                0.10D, false, 0.30D, true, 0.60D, 1.0D);
+        double sneaking = MovementPhysicsModel.acceleration(
+                0.10D, true, 0.30D, true, 0.60D, 1.0D);
+        double usingItem = MovementPhysicsModel.acceleration(
+                0.10D, false, 0.30D, true, 0.60D, 0.20D);
+
+        assertEquals(normal * 0.30D, sneaking, 1.0E-9D);
+        assertEquals(normal * 0.20D, usingItem, 1.0E-9D);
+    }
+
+    @Test
+    void reverseInputBrakesExistingVectorVelocityInsteadOfReusingSpeedMagnitude() {
+        PlayerInput backward = new PlayerInput(false, true, false, false, false, false, false);
+        Vec3d backwardDirection = MovementPhysicsModel.inputDirection(backward, 0.0F);
+
+        var prediction = MovementPhysicsModel.simulate(
+                new Vec3d(0.0D, 0.0D, 0.20D),
+                backwardDirection,
+                0.10D,
+                0.546D,
+                1);
+
+        assertTrue(prediction.displacement().z > 0.0D);
+        assertTrue(prediction.endingVelocity().z < prediction.displacement().z);
+        assertTrue(prediction.endingVelocity().z < 0.20D * 0.546D);
+    }
+
+    @Test
+    void iceCarriesMoreVelocityThanStone() {
         double stoneDrag = MovementPhysicsModel.horizontalDrag(0.60D, true);
         double iceDrag = MovementPhysicsModel.horizontalDrag(0.98D, true);
-        assertTrue(iceDrag > stoneDrag);
 
-        var stone = MovementPhysicsModel.simulate(0.20D, stoneDrag, 0.10D, 5);
-        var ice = MovementPhysicsModel.simulate(0.20D, iceDrag, 0.03D, 5);
-        assertTrue(ice.distance() > stone.distance());
-    }
+        var stone = MovementPhysicsModel.simulate(
+                new Vec3d(0.0D, 0.0D, 0.20D), Vec3d.ZERO, 0.0D, stoneDrag, 1);
+        var ice = MovementPhysicsModel.simulate(
+                new Vec3d(0.0D, 0.0D, 0.20D), Vec3d.ZERO, 0.0D, iceDrag, 1);
 
-    @Test
-    void predictionIsBoundedToRequestedTicks() {
-        var one = MovementPhysicsModel.simulate(0.0D, 0.91D, 0.10D, 1);
-        var many = MovementPhysicsModel.simulate(0.0D, 0.91D, 0.10D, 50);
-        var twenty = MovementPhysicsModel.simulate(0.0D, 0.91D, 0.10D, 20);
-
-        assertTrue(one.distance() > 0.0D);
-        assertEquals(twenty.distance(), many.distance(), 1.0E-9D);
+        assertTrue(ice.endingVelocity().lengthSquared() > stone.endingVelocity().lengthSquared());
     }
 }

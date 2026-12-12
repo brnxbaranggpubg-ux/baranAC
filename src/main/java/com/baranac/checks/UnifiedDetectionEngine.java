@@ -376,7 +376,7 @@ public final class UnifiedDetectionEngine {
             // A confirmed native movement check triggers a small, server-side
             // setback. This is separate from auto-ban and is configurable.
             if (BaranConfig.isMovementSetbackEnabled()
-                    && (speedReport || wallReport || noWebReport)) {
+                    && (flyReport || speedReport || wallReport || noWebReport)) {
                 setbackPosition = state.lastSafePosition != null ? state.lastSafePosition : state.lastPosition;
                 state.resetMotion(setbackPosition, world);
             } else {

@@ -20,19 +20,21 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Packet-driven, server-authoritative movement prediction for Minecraft 1.21.4.
+ * Packet-driven, vector-based movement prediction for Minecraft 1.21.4.
  *
- * It consumes the server's processed PlayerInput and accepted player positions.
- * Client input is treated as intent only; movement is judged against the server's
- * live attributes, effects, block friction, collision state and world tick count.
+ * Uses the server's processed PlayerInput, player yaw, accepted movement
+ * positions, effective movement attributes, block slipperiness and world tick.
+ * A safe checkpoint is frozen at the first suspicious movement sample and is
+ * used for a server-side rollback once a check confirms the violation.
  */
 public final class MovementPredictionEngine {
     private static final Map<UUID, PlayerState> STATES = new ConcurrentHashMap<>();
 
-    private static final int SPEED_SAMPLES_REQUIRED = 5;
-    private static final int SPIDER_SAMPLES_REQUIRED = 4;
+    private static final int SPEED_SAMPLES_REQUIRED = 3;
+    private static final int SPIDER_SAMPLES_REQUIRED = 3;
     private static final int NOWEB_SAMPLES_REQUIRED = 3;
-    private static final long REPORT_COOLDOWN_NANOS = 1_200_000_000L;
+    private static final int JOIN_WARMUP_TICKS = 3;
+    private static final long REPORT_COOLDOWN_NANOS = 1_000_000_000L;
 
     private MovementPredictionEngine() {}
 
@@ -45,7 +47,7 @@ public final class MovementPredictionEngine {
         }
     }
 
-    /** Called from the TAIL of the vanilla onPlayerMove handler, after validation. */
+    /** Called at TAIL of vanilla onPlayerMove, after server-side movement validation. */
     public static void recordAcceptedMove(ServerPlayerEntity player) {
         if (player == null || !BaranConfig.isEnabled()) return;
 
@@ -65,47 +67,55 @@ public final class MovementPredictionEngine {
 
         synchronized (state) {
             if (state.lastPosition == null || state.lastWorld != world) {
-                state.reset(position, world, tick, player.getPlayerInput());
+                state.reset(position, world, tick, player.getPlayerInput(),
+                        MovementPhysicsModel.horizontal(player.getVelocity()));
                 return;
             }
 
             long tickDeltaLong = tick - state.lastTick;
             if (tickDeltaLong <= 0L) {
-                // Multiple position packets can arrive during one server tick.
-                // Keep the latest accepted position; evaluate their aggregate
-                // displacement once the next world tick is reached.
+                // Keep the latest accepted endpoint when several packets arrive
+                // inside one server tick. The next tick performs one aggregate sample.
                 state.latestPosition = position;
                 return;
             }
 
-            if (tickDeltaLong > 20L || state.lastPosition.squaredDistanceTo(position) > 16.0D) {
-                state.reset(position, world, tick, player.getPlayerInput());
+            Vec3d delta = position.subtract(state.lastPosition);
+            if (delta.lengthSquared() > 16.0D) {
+                // A real teleport/correction starts a new safe-position epoch.
+                state.reset(position, world, tick, player.getPlayerInput(),
+                        MovementPhysicsModel.horizontal(player.getVelocity()));
+                return;
+            }
+            if (tickDeltaLong > 3L) {
+                // A delayed packet batch cannot be compared to one tick of input:
+                // preserve the pre-existing checkpoint and warm up the model again.
+                state.rebaseAfterGap(position, world, tick, player.isOnGround());
                 return;
             }
 
             int elapsedTicks = (int) tickDeltaLong;
-            Vec3d delta = position.subtract(state.lastPosition);
-            double horizontalDistance = Math.hypot(delta.x, delta.z);
-            double verticalDelta = delta.y;
-
-            state.lastPosition = position;
-            state.latestPosition = position;
-            state.lastTick = tick;
-
             if (!movementEligible(player)) {
-                state.resetMotion(position, world, tick);
+                state.reset(position, world, tick, player.getPlayerInput(),
+                        MovementPhysicsModel.horizontal(player.getVelocity()));
                 return;
             }
 
-            PlayerInput input = player.getPlayerInput();
-            if (input != null) state.input = input;
-            if (state.input == null) state.input = player.getPlayerInput();
-            PlayerInput currentInput = state.input;
+            if (elapsedTicks != 1) {
+                state.rebaseAfterGap(position, world, tick, player.isOnGround());
+                return;
+            }
 
+            double horizontalDistance = Math.hypot(delta.x, delta.z);
+            double verticalDelta = delta.y;
             boolean onGround = player.isOnGround();
             boolean wasOnGround = state.lastOnGround;
-            boolean firstAirStep = !onGround && wasOnGround;
-            boolean groundedForModel = onGround || (wasOnGround && elapsedTicks == 1);
+            boolean groundedForModel = onGround || wasOnGround;
+
+            // PLAYER_INPUT is sent when key states change, not as a required
+            // per-tick heartbeat. Preserve the last known state until a release
+            // packet arrives; expiring it would misread a continuously held W key.
+            PlayerInput currentInput = state.input;
 
             BlockPos supportPos = BlockPos.ofFloored(
                     player.getX(), player.getY() - 0.05D, player.getZ());
@@ -114,47 +124,38 @@ public final class MovementPredictionEngine {
 
             double movementAttribute = player.getAttributeValue(EntityAttributes.MOVEMENT_SPEED);
             double baseMovementAttribute = player.getAttributeBaseValue(EntityAttributes.MOVEMENT_SPEED);
+            double sneakSpeedAttribute = player.getAttributeValue(EntityAttributes.SNEAKING_SPEED);
+
             boolean movementAttributeChanged = state.lastMovementAttribute > 0.0D
                     && Math.abs(movementAttribute - state.lastMovementAttribute) > 0.0005D;
             if (movementAttributeChanged) {
                 double ratio = MovementPhysicsModel.clamp(
                         movementAttribute / state.lastMovementAttribute, 0.50D, 2.00D);
-                state.predictedHorizontalSpeed *= ratio;
-                state.attributeGraceTicks = 3;
+                state.predictedVelocity = state.predictedVelocity.multiply(ratio);
+                state.attributeGraceTicks = 2;
                 state.speedSamples = 0;
             }
-            double sneakSpeedAttribute = player.getAttributeValue(EntityAttributes.SNEAKING_SPEED);
 
-            boolean sprinting = player.isSprinting();
             boolean sneaking = player.isSneaking()
                     || currentInput != null && currentInput.sneak();
-            double inputStrength = MovementPhysicsModel.inputStrength(currentInput);
             double itemUseMultiplier = player.isUsingItem() ? 0.20D : 1.0D;
-
-            // Status effects are attribute modifiers in vanilla. Reading the
-            // effective MOVEMENT_SPEED value automatically includes Speed,
-            // Slowness and server-side /attribute modifiers without double-applying them.
-            StatusEffectInstance speedEffect = player.getStatusEffect(StatusEffects.SPEED);
-            StatusEffectInstance slownessEffect = player.getStatusEffect(StatusEffects.SLOWNESS);
-            int speedAmplifier = speedEffect == null ? -1 : speedEffect.getAmplifier();
-            int slownessAmplifier = slownessEffect == null ? -1 : slownessEffect.getAmplifier();
-            double attributeMultiplier = baseMovementAttribute <= 0.0D
-                    ? 1.0D : movementAttribute / baseMovementAttribute;
+            Vec3d inputDirection = MovementPhysicsModel.inputDirection(currentInput, player.getYaw());
 
             double drag = MovementPhysicsModel.horizontalDrag(slipperiness, groundedForModel);
             double acceleration = MovementPhysicsModel.acceleration(
-                    movementAttribute, inputStrength, sprinting, sneaking,
-                    sneakSpeedAttribute, groundedForModel, slipperiness, itemUseMultiplier);
+                    movementAttribute, sneaking, sneakSpeedAttribute,
+                    groundedForModel, slipperiness, itemUseMultiplier);
             MovementPhysicsModel.Prediction prediction = MovementPhysicsModel.simulate(
-                    state.predictedHorizontalSpeed, drag, acceleration, elapsedTicks);
+                    state.predictedVelocity, inputDirection, acceleration, drag, 1);
 
+            double predictedDistance = Math.hypot(
+                    prediction.displacement().x, prediction.displacement().z);
             int latencyMillis = player.networkHandler == null
                     ? 0 : Math.max(0, player.networkHandler.getLatency());
-            double networkAllowance = Math.min(0.045D, latencyMillis / 1000.0D * 0.025D);
-            double perTickAllowance = 0.045D + networkAllowance;
-            double expectedDistance = prediction.distance() + perTickAllowance * elapsedTicks;
+            // Tick gaps are excluded above; this small margin covers packet and
+            // collision rounding without masking a sustained movement multiplier.
+            double networkAllowance = 0.018D + Math.min(0.035D, latencyMillis / 1000.0D * 0.08D);
 
-            boolean inWaterOrLava = player.isTouchingWater() || player.isInLava();
             boolean onSoulSurface = supportState.isOf(Blocks.SOUL_SAND)
                     || supportState.isOf(Blocks.SOUL_SOIL);
             int soulSpeedLevel = onSoulSurface
@@ -163,14 +164,32 @@ public final class MovementPredictionEngine {
                                     .getOrThrow(net.minecraft.registry.RegistryKeys.ENCHANTMENT)
                                     .getEntry(Enchantments.SOUL_SPEED.getValue()).orElseThrow(), player)
                     : 0;
-            double soulSpeedAllowance = soulSpeedLevel > 0 ? 1.0D + soulSpeedLevel * 0.22D : 1.0D;
-            expectedDistance *= soulSpeedAllowance;
+            double soulSpeedAllowance = soulSpeedLevel > 0
+                    ? 1.0D + soulSpeedLevel * 0.18D : 1.0D;
+            double predictedLimit = predictedDistance * soulSpeedAllowance + networkAllowance;
 
-            boolean impulse = player.hurtTime > 0;
-            if (impulse) state.impulseGraceTicks = 5;
-            else state.impulseGraceTicks = Math.max(0, state.impulseGraceTicks - elapsedTicks);
+            StatusEffectInstance speedEffect = player.getStatusEffect(StatusEffects.SPEED);
+            StatusEffectInstance slownessEffect = player.getStatusEffect(StatusEffects.SLOWNESS);
+            int speedAmplifier = speedEffect == null ? -1 : speedEffect.getAmplifier();
+            int slownessAmplifier = slownessEffect == null ? -1 : slownessEffect.getAmplifier();
+            double attributeMultiplier = baseMovementAttribute <= 0.0D
+                    ? 1.0D : movementAttribute / baseMovementAttribute;
+
+            boolean inWaterOrLava = player.isTouchingWater() || player.isInLava();
+            boolean insideCobweb = BaranConfig.isNoWebCheckEnabled()
+                    && intersectsCobweb(world, player.getBoundingBox());
+
+            if (player.hurtTime > 0) state.impulseGraceTicks = 5;
+            else state.impulseGraceTicks = Math.max(0, state.impulseGraceTicks - 1);
+
+            if (onGround != wasOnGround) {
+                state.movementGraceTicks = Math.max(state.movementGraceTicks, 2);
+            } else {
+                state.movementGraceTicks = Math.max(0, state.movementGraceTicks - 1);
+            }
 
             boolean speedModeSupported = !inWaterOrLava
+                    && !insideCobweb
                     && !player.isGliding()
                     && !player.isClimbing()
                     && !player.hasVehicle()
@@ -178,12 +197,16 @@ public final class MovementPredictionEngine {
                     && !player.getAbilities().allowFlying
                     && !player.isCreative()
                     && !player.isSpectator()
-                    && !player.hasStatusEffect(StatusEffects.LEVITATION);
+                    && !player.hasStatusEffect(StatusEffects.LEVITATION)
+                    && Math.abs(verticalDelta) <= 0.20D;
+
             boolean speedOutlier = BaranConfig.isSpeedCheckEnabled()
                     && speedModeSupported
-                    && state.impulseGraceTicks == 0
+                    && state.warmupTicks == 0
                     && state.attributeGraceTicks == 0
-                    && horizontalDistance > expectedDistance;
+                    && state.movementGraceTicks == 0
+                    && state.impulseGraceTicks == 0
+                    && horizontalDistance > predictedLimit;
 
             state.speedSamples = speedOutlier
                     ? Math.min(32, state.speedSamples + 1)
@@ -195,29 +218,25 @@ public final class MovementPredictionEngine {
                 state.lastSpeedReport = now;
                 speedFlag = true;
                 speedEvidence = String.format(java.util.Locale.ROOT,
-                        "packet-physics speed excess; observed=%.4f blocks/%dt; predicted=%.4f; " +
-                        "movement-attribute=%.4f/base=%.4f multiplier=%.3f; speed-effect=%d; " +
-                        "slowness-effect=%d; sprint=%s; sneak=%s; input=%.3f; friction=%.3f; " +
-                        "drag=%.3f; ping=%dms; samples=%d",
-                        horizontalDistance, elapsedTicks, expectedDistance,
+                        "vector-prediction speed excess; observed=%.4f; predicted-vector=%.4f; " +
+                        "allowed=%.4f; attribute=%.4f/base=%.4f multiplier=%.3f; speed-effect=%d; " +
+                        "slowness-effect=%d; sprint=%s; sneak=%s; input-vector=(%.3f,%.3f); " +
+                        "friction=%.3f; drag=%.3f; ping=%dms; samples=%d",
+                        horizontalDistance, predictedDistance, predictedLimit,
                         movementAttribute, baseMovementAttribute, attributeMultiplier,
-                        speedAmplifier, slownessAmplifier, sprinting, sneaking,
-                        inputStrength, slipperiness, drag, latencyMillis, state.speedSamples);
+                        speedAmplifier, slownessAmplifier, player.isSprinting(), sneaking,
+                        inputDirection.x, inputDirection.z, slipperiness, drag,
+                        latencyMillis, state.speedSamples);
                 state.speedSamples = 0;
             }
 
-            boolean insideCobweb = BaranConfig.isNoWebCheckEnabled()
-                    && intersectsCobweb(world, player.getBoundingBox());
-            state.webTicks = insideCobweb
-                    ? Math.min(1200, state.webTicks + elapsedTicks) : 0;
-
-            double webObservedDistance = horizontalDistance;
-            double webExpectedDistance = prediction.distance() * 0.25D
-                    + 0.035D * elapsedTicks + networkAllowance;
+            state.webTicks = insideCobweb ? Math.min(1200, state.webTicks + 1) : 0;
+            double webExpectedDistance = predictedDistance * 0.25D + networkAllowance;
             boolean noWebOutlier = insideCobweb
                     && state.webTicks > 3
+                    && state.warmupTicks == 0
                     && state.impulseGraceTicks == 0
-                    && webObservedDistance > webExpectedDistance;
+                    && horizontalDistance > webExpectedDistance + 0.02D;
 
             state.noWebSamples = noWebOutlier
                     ? Math.min(32, state.noWebSamples + 1)
@@ -227,12 +246,11 @@ public final class MovementPredictionEngine {
                 state.lastNoWebReport = now;
                 noWebFlag = true;
                 noWebEvidence = String.format(java.util.Locale.ROOT,
-                        "cobweb slowdown prediction exceeded; observed=%.4f blocks/%dt; " +
-                        "predicted-web-limit=%.4f; web-ticks=%d; movement-attribute=%.4f; " +
-                        "speed-effect=%d; slowness-effect=%d; samples=%d",
-                        webObservedDistance, elapsedTicks, webExpectedDistance,
-                        state.webTicks, movementAttribute, speedAmplifier,
-                        slownessAmplifier, state.noWebSamples);
+                        "cobweb vector slowdown exceeded; observed=%.4f; predicted-web-limit=%.4f; " +
+                        "web-ticks=%d; attribute=%.4f; speed-effect=%d; slowness-effect=%d; samples=%d",
+                        horizontalDistance, webExpectedDistance, state.webTicks,
+                        movementAttribute, speedAmplifier, slownessAmplifier,
+                        state.noWebSamples);
                 state.noWebSamples = 0;
             }
 
@@ -243,7 +261,7 @@ public final class MovementPredictionEngine {
             if (wasOnGround && currentInput != null && currentInput.jump()) {
                 state.jumpGraceTicks = 8 + Math.max(0, jumpBoostAmplifier + 1) * 2;
             } else {
-                state.jumpGraceTicks = Math.max(0, state.jumpGraceTicks - elapsedTicks);
+                state.jumpGraceTicks = Math.max(0, state.jumpGraceTicks - 1);
             }
 
             double predictedVertical = (state.lastVerticalDelta - 0.08D) * 0.98D;
@@ -279,8 +297,8 @@ public final class MovementPredictionEngine {
                 state.spiderSamples = 0;
             }
 
-            boolean suspicious = speedOutlier || noWebOutlier || unsupportedWallRise || insideCobweb;
-            if (!suspicious) {
+            boolean suspicious = speedOutlier || unsupportedWallRise || insideCobweb || noWebOutlier;
+            if (!suspicious && !inWaterOrLava) {
                 state.lastSafePosition = position;
             }
 
@@ -290,23 +308,29 @@ public final class MovementPredictionEngine {
                         ? state.lastSafePosition : state.lastPosition;
                 setback = setbackPosition != null;
                 if (setback) {
-                    state.resetMotion(setbackPosition, world, tick);
+                    state.resetMotion(setbackPosition, world, tick, currentInput, Vec3d.ZERO);
                 }
             }
 
             if (!setback) {
-                double observedPerTick = horizontalDistance / Math.max(1, elapsedTicks);
-                if (insideCobweb) {
-                    state.predictedHorizontalSpeed = prediction.endingSpeed() * 0.25D;
+                if (player.horizontalCollision || Math.abs(verticalDelta) > 0.20D) {
+                    // Wall/stair resolution can change the realized path. Use
+                    // accepted displacement as a one-step velocity rebase.
+                    state.predictedVelocity = MovementPhysicsModel.horizontal(delta)
+                            .multiply(0.85D);
+                    state.movementGraceTicks = Math.max(state.movementGraceTicks, 1);
                 } else {
-                    state.predictedHorizontalSpeed = Math.min(
-                            prediction.endingSpeed(),
-                            Math.max(0.0D, observedPerTick));
+                    state.predictedVelocity = prediction.endingVelocity();
                 }
                 state.lastMovementAttribute = movementAttribute;
-                state.attributeGraceTicks = Math.max(0, state.attributeGraceTicks - elapsedTicks);
+                state.attributeGraceTicks = Math.max(0, state.attributeGraceTicks - 1);
+                state.warmupTicks = Math.max(0, state.warmupTicks - 1);
                 state.lastVerticalDelta = verticalDelta;
                 state.lastOnGround = onGround;
+                state.lastPosition = position;
+                state.latestPosition = position;
+                state.lastTick = tick;
+                state.lastWorld = world;
             }
         }
 
@@ -385,11 +409,13 @@ public final class MovementPredictionEngine {
         private PlayerInput input;
         private long lastInputTick;
         private long lastTick;
-        private double predictedHorizontalSpeed;
+        private Vec3d predictedVelocity = Vec3d.ZERO;
         private double lastMovementAttribute;
         private double lastVerticalDelta;
-        private int attributeGraceTicks;
         private boolean lastOnGround;
+        private int warmupTicks = JOIN_WARMUP_TICKS;
+        private int attributeGraceTicks;
+        private int movementGraceTicks;
         private int speedSamples;
         private int spiderSamples;
         private int noWebSamples;
@@ -400,29 +426,53 @@ public final class MovementPredictionEngine {
         private long lastSpiderReport;
         private long lastNoWebReport;
 
-        private void reset(Vec3d position, ServerWorld world, long tick, PlayerInput input) {
-            resetMotion(position, world, tick);
-            this.input = input;
-            this.lastInputTick = tick;
+        private void reset(Vec3d position, ServerWorld world, long tick,
+                           PlayerInput input, Vec3d initialVelocity) {
+            resetMotion(position, world, tick, input, initialVelocity);
+            lastSafePosition = position;
+            warmupTicks = JOIN_WARMUP_TICKS;
         }
 
-        private void resetMotion(Vec3d position, ServerWorld world, long tick) {
+        private void resetMotion(Vec3d position, ServerWorld world, long tick,
+                                 PlayerInput input, Vec3d initialVelocity) {
             lastWorld = world;
             lastPosition = position;
             latestPosition = position;
             lastSafePosition = position;
             lastTick = tick;
-            predictedHorizontalSpeed = 0.0D;
+            this.input = input;
+            lastInputTick = tick;
+            predictedVelocity = MovementPhysicsModel.horizontal(initialVelocity);
             lastMovementAttribute = 0.0D;
-            attributeGraceTicks = 0;
             lastVerticalDelta = 0.0D;
             lastOnGround = false;
+            warmupTicks = 2;
+            attributeGraceTicks = 0;
+            movementGraceTicks = 0;
             speedSamples = 0;
             spiderSamples = 0;
             noWebSamples = 0;
             webTicks = 0;
             impulseGraceTicks = 0;
             jumpGraceTicks = 0;
+        }
+
+        private void rebaseAfterGap(Vec3d position, ServerWorld world,
+                                    long tick, boolean onGround) {
+            lastPosition = position;
+            latestPosition = position;
+            lastWorld = world;
+            lastTick = tick;
+            predictedVelocity = Vec3d.ZERO;
+            lastOnGround = onGround;
+            warmupTicks = 3;
+            attributeGraceTicks = 0;
+            movementGraceTicks = 2;
+            speedSamples = 0;
+            spiderSamples = 0;
+            noWebSamples = 0;
+            webTicks = 0;
+            lastVerticalDelta = 0.0D;
         }
     }
 }

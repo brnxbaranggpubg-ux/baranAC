@@ -1,3 +1,17 @@
+## BaranAC 0.1.0-alpha.40
+
+- Replace scalar horizontal-speed prediction with a yaw-aware X/Z velocity-vector simulation.
+- Normalize diagonal W/A/S/D input exactly once, so sprinting while strafing or reversing is not incorrectly compared to a 0.707 input scalar.
+- Use server-effective movement attributes for Speed/Slowness and sprint modifiers; remove the duplicate sprint multiplier.
+- Model acceleration, slipperiness, ground/air drag, item-use slowdown and vector momentum across direction changes.
+- Add short warm-up/rebase windows after join, tick gaps, ground transitions and attribute changes to avoid false flags during legitimate movement.
+- Freeze each player's last-safe checkpoint from the first suspicious Speed/Spider/NoWeb sample; confirmed detections roll back to that checkpoint.
+- Apply the same last-safe-position rollback behavior to confirmed Fly flags.
+- Reduce native Speed/Spider/NoWeb confirmation to three sustained movement samples while retaining grace for knockback, jumps and water/lava movement.
+- Add vector-model tests for diagonal normalization, yaw rotation, reverse momentum, sprint/potion attributes, sneak/item slowdown and surface friction.
+
+Validation: Java 21 / Fabric 1.21.4 compilation, unit tests, nested dependency/license checks, refmap checks and release JAR integrity checks. Live server playtesting is still required to measure false-positive rates and tune rollback thresholds under the target server's ping/TPS.
+
 ## BaranAC 0.1.0-alpha.39
 
 - Add a packet-driven movement predictor using the 1.21.4 `PlayerInputC2SPacket` input state and accepted player-position updates.
