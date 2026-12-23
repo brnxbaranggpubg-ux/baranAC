@@ -1,0 +1,3613 @@
+diff -ruN orig/FIXES_2026-12-13.md fixed/FIXES_2026-12-13.md
+--- orig/FIXES_2026-12-13.md	1970-01-01 00:00:00.000000000 +0000
++++ fixed/FIXES_2026-12-13.md	2026-12-20 17:56:15.408676101 +0000
+@@ -0,0 +1,80 @@
++# BaranAC alpha.42 — düzeltmeler (2026-12-13)
++
++1. MovementPhysicsModel: sağ/sol strafe yönü ters hesaplanıyordu (vanilla: sol=+1, sağ=-1). Düzeltildi + test güncellendi.
++2. UnifiedDetectionEngine: `trustedGrimAlert` kaynak adı büyük/küçük harf yüzünden hiç eşleşmiyordu (`Grim_` vs `grim_`). Düzeltildi.
++3. UnifiedDetectionEngine: Physics_Fly; lav, cobweb, powder snow, bubble column, berry bush, scaffolding içinde sahte pozitif + setback üretebiliyordu. Muaf tutuldu.
++4. UnifiedDetectionEngine: Timer paketi için < 36 örnekte gereksiz dizi/stream ayırma kaldırıldı.
++5. MovementPredictionEngine: Soul Speed kaydı datapack ile kaldırılırsa `orElseThrow` paket işleyicisini patlatıyordu. Güvenli hale getirildi.
++6. MovementPredictionEngine: setback hedefi 12 bloktan uzaksa bir önceki kabul edilen konuma düşer (suda/web'de eski güvenli konuma ışınlama engellendi).
++7. WorldMiningCheck: tek bir same-tick burst hem FastBreak hem Nuker olarak gönderilip tek başına 2 aile kanıtı sayılıyordu. Yalnızca Nuker gönderilir.
++8. WorldInteractionCheck: Scaffold hızı sunucu tarafı `getVelocity()` (çoğu zaman ~0) yerine kabul edilen konum farkından da hesaplanır.
++9. CombatRateCheck: `lastTarget` güçlü referansı WeakReference yapıldı (entity/dünya sızıntısı).
++10. ServerCommonNetworkHandlerMixin: ChunkDelta güncellemelerinde `visitUpdates` aynı mutable BlockPos'u verdiği için tüm paketler son konuma gidiyordu. `toImmutable()` ile düzeltildi.
++11. AntiXray: tek blok güncellemelerinde sabit STONE maskesi deepslate/netherrack içinde ele veriyordu. Komşu blok tabanlı `maskFor` ve chunk içinde yerel maske eklendi (paket boyutu korunur, aksi halde orijinal palete düşer).
++12. AntiXray: açığa çıkan cevher artık yakındaki (96 blok) tüm oyunculara gönderilir.
++13. PlayerViolationService: violations.properties/log yazımı tick thread'inden arka plan thread'ine taşındı (atomik yazma, kapanışta flush). Oyuncu çıkışında ALERT_TIMES/autoBanned temizlenir.
++
++# alpha.43 — yeni korumalar
++
++Yeni ayarlar (`config/baranac.properties`, varsayılan hepsi `true`): `checks.movement.noslow.enabled`, `checks.movement.fly.enabled`, `checks.movement.jesus.enabled`, `checks.movement.groundspoof.enabled`.
++
++- **NoSlow (Physics_NoSlow, setback var):** eşya kullanırken (yeme/yay/kalkan) hareket, vanilla %20 yavaşlama tavanını aşarsa. Tavan, modelin kararlı-durum mesafesinden hesaplanır (buz/slipperiness dahil).
++- **Speed bypass kapatıldı:** onGround bayrağını her tick çevirerek speed kontrolünü askıya alma açığı kapandı. Grace artık sadece fiziksel olarak mümkün zıplama/iniş geçişlerinde verilir (`GroundTransitionPolicy`). Ping şişirme ile tolerans büyütme 300 ms ile sınırlandı.
++- **Fly (Physics_Fly, setback var):** hover, sürekli yükselme, yavaş düşme (glide/slow-fall) ve HighJump (zıplama gücü + Jump Boost'a göre). `onGround=true` yalanı sunucu çarpışma verisiyle doğrulanır; hover'ı "yerde" göstererek saklama kapandı.
++- **Jesus (Physics_Jesus, setback var):** su yüzeyinde yürüme.
++- **NoFall / ground-spoof (Physics_NoFall, sadece kanıt):** zemin yokken sürekli onGround bildirme.
++- **NoWeb dikey:** örümcek ağında dikey hareket (vanilla x0.05) artık denetleniyor (yatay kontrol zaten vardı).
++- Muafiyetler (yanlış pozitifi önlemek için): su, lav, cobweb, powder snow, bubble column, bal/slime bloğu, yatak, scaffolding, trident/wind charge/mace taşırken, hasar sonrası, teleport/setback/elytra/merdiven sonrası 12 tick.
++- Yeni saf-Java politika sınıfları ve 42 birim testi (JUnit): `GroundTransitionPolicy`, `NoSlowPolicy`, `VerticalMovementPolicy`, `NoWebEvidencePolicy.verticalViolation`.
++
++# alpha.43 — hile client analizinden çıkan karşı önlemler (Meteor 1.21.4-42, Wyvern 0.1-recode, Volon)
++
++Yeni ayarlar (hepsi varsayılan `true`): `checks.combat.walls|multitarget|snaprotation|packetcrit|marginalreach.enabled`, `checks.movement.step.enabled`.
++
++- **KillAura_MultiTarget (solo onay):** İki farklı hedefe, aralarında hareket paketi olmadan ve <20 ms içinde vuruş (Meteor `max-targets`).
++- **KillAura_Walls:** Göz ile hedef hitbox'ının 9 noktasının tamamı bloklarla kapalıyken vuruş (Meteor `walls-range`, Volon `Hit Through Walls`/`RW Wall Bypass`, Wyvern `Duvardan vur`). Vanilla'daki OUTLINE kuralıyla (çit/kapı boşlukları serbest).
++- **KillAura_SnapBack:** Bakış 35°+ hedefe zıplayıp 1-3 tick içinde önceki yöne dönüyor (Volon/Wyvern `Snap` modları, GCD düzeltmesi yaptıkları için GCD kontrolü onları yakalayamaz).
++- **KillAura_PacketCrit:** Aynı X/Z'den <15 ms aralıkla gelen mikro-zıplama paket patlaması (Meteor `Criticals`, Wyvern Grim/Matrix modları) ve mace için "yukarı çık-geri in" yükseklik sahteciliği.
++- **EntityReach_Marginal:** Vanilla menzilin hep biraz üstünde tekrarlanan vuruşlar (Backtrack/lag suistimali).
++- **Physics_Step:** Yerden yere 0.8+ blok yükselme, 100 tick içinde 3 kez (Meteor/Volon Step).
++- **Anti-adaptasyon:** Volon `NeuroLLM` ve Wyvern `Neuro` flag/kick/hasar-azalması gibi geri bildirimlerden öğreniyor. Auto-ban artık eşik aşıldıktan sonra rastgele 20-180 sn gecikmeyle uygulanır (`punishment.auto-ban-min/max-delay-seconds`), böylece öğrenme döngüsü kırılır. Savaş kontrolleri setback/mesaj üretmez, yalnızca personele sessiz uyarı verir.
++
++# alpha.43 — ikinci analiz turu (CatLean, EvaWare/Shiza, Rockstar/FuriPasta, rich/copyright, Troxill)
++
++Yeni ayarlar (hepsi varsayılan `true`): `checks.combat.velocity|hitboxmiss|teleporthit.enabled`, `checks.movement.elytraspeed|waterspeed.enabled`.
++
++- **Velocity_Ignored (anti-knockback):** Her client'ta var (Rockstar `Velocity`, Shiza `Cancel/Jump reset/Pushing`, rich `NewGrim/OldGrim/Matrix`, CatLean `FixVelocityEvent`). Sunucu oyuncuya velocity paketi yolladığında vektörü kaydedilir, sonraki 10 tick'te oyuncunun itilen mesafenin en az %50'sini kat edip etmediği ölçülür. 3 ölçüm üst üste yok sayılırsa bildirir. Su/lav/merdiven/elytra/duvar çarpması/setback muaf.
++- **KillAura_HitboxMiss:** `Hitboxes`, `RotatingHitbox`, `HitBox XZ/Y` hitbox büyütme. Bakış sabitken (≤3°) görüş ışını gerçek hitbox'ı (+0.2) tekrar tekrar ıskalıyorsa.
++- **KillAura_TeleportHit:** `TPInfl`, `PhaseTP`, TP-aura. Vuruştan hemen önce aynı ağ patlamasında 1.5+ blok arayla gelen konum paketleri (sunucu teleportları 60 tick muaf).
++- **Physics_WaterSpeed / Physics_ElytraSpeed:** `WaterSpeed`, `SuperFireWork`, `GrimGlide`, `Spooky Elytra`. Su 0.75, elytra 6.0 blok/tick tavanı; setback uygulanır.
++- Önceki turdaki Step/PacketCrit/MultiTarget/Walls/SnapBack ve zemin-sahteciliği düzeltmeleri bu client'lardaki Aura (FunTime/SpookyTime/HolyWorld/Intave/Neuro/ReallyWorld modları), Criticals, Speed/Fly/NoSlow/NoWeb/Jesus/LongJump modüllerini de kapsar.
++- Troxill: Java tarafı yalnızca bir yükleyici. 47 MB'lık yerel `troxill.dll`'i geçici klasöre çıkarıp PID + agent JAR ile bir sürece enjekte ediyor. Modülleri okunamıyor; davranış tabanlı kontrollerin hepsi buna da uygulanır.
++
++# alpha.43 — üçüncü tur: derinlemesine kontrol ve ek önlemler
++
++Kod incelemesinde bulunan ve düzeltilen hatalar:
++- **NoSlow çok-tick yanlış pozitifi:** Paket boşluğunda (2-3 tick) ölçüm tek tick'lik tavanla kıyaslanıyordu. Tavan artık tick sayısıyla ölçekleniyor.
++- **NoSlow buz/kaygan yüzey yanlış pozitifi:** Önceki sprint momentumu buzda 5 tick'ten çok daha uzun sürer. Yüzeyin sürtünmesine göre hesaplanan oturma süresi (en fazla 40 tick) beklenir.
++- **MultiTarget sayaç sırası:** Ağ iş parçacığındaki varış sırası ile ana iş parçacığındaki işlem sırası karışıyordu. Artık işlenen paket sırası sayılıyor (lag yığınlarında yanlış pozitif yok).
++- **Menzil/hitbox kontrolleri yüksek ping'de yanlış pozitif verirdi:** İstemci hedefi ping + enterpolasyon kadar geriden görür. Tolerans artık hedefin ölçülen hızı x (3 + ping/50) ile ölçekleniyor; hız bilinmeyen ilk ölçümler atlanıyor.
++- **Walls:** Göz bir blok içindeyken ölçüm yapılmıyor.
++- **Velocity_Ignored:** Cobweb, bal, powder snow, soul sand üzerinde ve duvara çarpmada muaf.
++- **Setback / teleport muafiyeti:** Kendi setback'imiz dahil sunucu teleportları TeleportHit/BlinkRelease için 60 tick muaf.
++
++Yeni korumalar: OmniSprint (ileri tuşu olmadan sprint), InventoryMove (konteyner açıkken hareket tuşları), NoFall olayı (hızlı düşüşün sonunda destek yokken onGround), BlinkRelease (tutulan paketlerin saldırıdan hemen önce toplu bırakılması).
++Doğrulama: 0 çözümlenebilir sembol/akış hatası (javac, Minecraft sınıfları dışarıda bırakılarak), 69 birim testi geçiyor.
++
++# alpha.43 — dördüncü tur: NevaWare 1.7 analizi
++
++Hedeflediği AC'ler (modlardan): Grim (22 dosya), NCP (15), Matrix (14), Sunrise, FunTime, Intave, MLSAC (rotasyon modları).
++Yeni ayarlar (hepsi varsayılan `true`): `checks.movement.vehicle.enabled`, `checks.combat.latencyspoof.enabled`, `checks.interaction.wall.enabled`.
++
++- **NoSlow blok seçenekleri (SoulSand/Honey/Slime/Ice/SweetBerry):** Bal ve (Soul Speed yoksa) soul sand üzerinde yatay hız her tick x0.4 azalır. Tahmin modeline eklendi; yok sayan istemci artık hız tavanını aşar.
++- **Velocity `SmartFail`/`FailRate`:** Rastgele oranda knockback'i kabul eden modül, simetrik puanı atlatıyordu. Son 12 itmenin >=%35'i yok sayılırsa bildirilir (en az 6 ölçüm).
++- **Velocity `Redirect`:** Büyüklüğü koruyup yönü değiştiren mod. Hareket vektörü itme yönünden ~70° üstü saparsa yok sayılmış sayılır.
++- **Flight `AirJump`:** Sahte onGround ile havada tekrar zıplama. Önceki tick zemin iddiası + destek yok + 0.25+ yükselme Physics_Fly olarak sayılır.
++- **BoatFly / EntityControl (Vehicle_Physics):** Havada sürekli yatay/yükselen araç (12 tick) veya 4.5 blok/tick üstü hız. Oyuncu araçtan indirilir.
++- **PingSpoof (Latency_Spoof):** Tolerans hesapları artık ölçülen taban gecikme + 100 ms ile sınırlı. Hareket paketleri kusursuz düzenliyken gecikme tabanın 150 ms üstüne çıkıp 4 sn kalırsa destekleyici kanıt olarak raporlanır.
++- **HandNoClip / duvar arkası blok koyma (BlockInteract_Wall):** Sunucunun göz->vuruş noktası ışını başka bir bloğa çarpıyorsa (üç farklı göz yüksekliğinden de) sayılır, 3 üst üste olursa bildirilir.
++- **Blok menzili:** Vanilla sunucu menzil+1.0'a kadar kabul eder; tolerans 0.75 -> 0.45.
++- **Sınırlar (belgeledim, kontrol yok):** Timer `Shift` (durarak biriktirilen tick'leri kısa patlamayla harcama) ve NoSlow `Grim` (slot değiştirerek eşya kullanımını sıfırlama) güvenilir biçimde ayırt etmek için ping/pong paketi ve slot-paket kancası ister; yanlış pozitif riski yüzünden eklenmedi. `NoCommentExploit` sunucu sızıntısıdır, AC ile kapatılamaz.
+diff -ruN orig/RELEASE_NOTES.md fixed/RELEASE_NOTES.md
+--- orig/RELEASE_NOTES.md	2026-12-13 20:50:23.687381552 +0000
++++ fixed/RELEASE_NOTES.md	2026-12-20 17:56:15.406897329 +0000
+@@ -1,3 +1,15 @@
++## BaranAC 0.1.0-alpha.43
++
++Added after analysing NevaWare 1.7: honey / soul-sand velocity slowdown is now modelled (NoSlow block toggles no longer bypass the speed predictor); anti-knockback uses a sliding window (random "SmartFail" rates) and detects redirected knockback; AirJump (jump from a fake onGround claim); vehicle fly / speed (BoatFly, EntityControl); ping-spoof protection (tolerances use a baseline-capped latency); block interaction through walls (HandNoClip); block-reach buffer tightened to 0.45.
++
++Bug fixes: mirrored strafe direction in the movement model; Grim alerts never counted as trusted (case-sensitive source match); false-positive Fly in cobweb/lava/powder snow/bubble columns; ChunkDelta anti-xray updates all pointing at the last position (mutable BlockPos); fixed STONE mask visible inside deepslate/netherrack; one same-tick mining burst counted as two independent families; Scaffold speed read from server velocity; Soul Speed lookup could throw when a datapack removed it; entity references kept alive in combat state; disk I/O moved off the tick thread.
++
++New checks (all toggleable in config/baranac.properties):
++- Movement: NoSlow, Fly (hover / ascent / slow-fall / high-jump), Jesus, NoFall (ghost ground + fall-distance reset), Step, WaterSpeed, ElytraSpeed, OmniSprint, InventoryMove, NoWeb vertical; ground-flip grace is now validated so the onGround flag cannot suspend the speed check.
++- Combat: MultiTarget, Walls, SnapBack, PacketCrit / mace height spoof, TeleportHit, HitboxMiss, BlinkRelease, marginal reach, anti-knockback (Velocity_Ignored). Distance and aim tolerances scale with the target's measured speed and the attacker's latency.
++- Punishment: auto-ban is delayed by a random 20-180 s so adaptive clients cannot correlate behaviour with the punishment moment.
++- Pure-logic policy classes with unit tests: GroundTransitionPolicy, NoSlowPolicy, VerticalMovementPolicy, PacketCritPolicy, RotationSnapPolicy, VelocityResponsePolicy, SpeedEnvelopePolicy, InputConsistencyPolicy.
++
+ ## BaranAC 0.1.0-alpha.42
+ 
+ - Reduce native Speed confirmation from three accepted samples to two; add an immediate short position lock after any confirmed Speed/Spider/NoWeb flag.
+diff -ruN orig/gradle.properties fixed/gradle.properties
+--- orig/gradle.properties	2026-12-13 20:50:23.687436951 +0000
++++ fixed/gradle.properties	2026-12-14 11:31:37.976071400 +0000
+@@ -8,6 +8,6 @@
+ fabric_version=0.119.4+1.21.4
+ loom_version=1.9.2
+ 
+-mod_version=0.1.0-alpha.42
++mod_version=0.1.0-alpha.43
+ maven_group=com.baranac
+ archives_base_name=BaranAC
+diff -ruN orig/src/main/java/com/baranac/BaranAC.java fixed/src/main/java/com/baranac/BaranAC.java
+--- orig/src/main/java/com/baranac/BaranAC.java	2026-12-13 20:50:23.687505959 +0000
++++ fixed/src/main/java/com/baranac/BaranAC.java	2026-12-20 17:54:26.758990937 +0000
+@@ -1,5 +1,10 @@
+ package com.baranac;
+ 
++import com.baranac.checks.CombatBypassCheck;
++import com.baranac.checks.LatencyIntegrityCheck;
++import com.baranac.checks.SpeedEnvelopeCheck;
++import com.baranac.checks.VehicleMovementCheck;
++import com.baranac.checks.VelocityResponseCheck;
+ import com.baranac.checks.CombatRateCheck;
+ import com.baranac.checks.MovementPredictionEngine;
+ import com.baranac.checks.PlayerViolationService;
+@@ -36,11 +41,17 @@
+         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                 {
+             CombatRateCheck.clear(handler.getPlayer().getUuid());
++            CombatBypassCheck.clear(handler.getPlayer().getUuid());
++            VelocityResponseCheck.clear(handler.getPlayer().getUuid());
++            SpeedEnvelopeCheck.clear(handler.getPlayer().getUuid());
++            VehicleMovementCheck.clear(handler.getPlayer().getUuid());
++            LatencyIntegrityCheck.clear(handler.getPlayer().getUuid());
+             WorldInteractionCheck.clear(handler.getPlayer().getUuid());
+             WorldMiningCheck.clear(handler.getPlayer().getUuid());
+             XrayMiningCheck.clear(handler.getPlayer().getUuid());
+             UnifiedDetectionEngine.clear(handler.getPlayer().getUuid());
+             MovementPredictionEngine.clear(handler.getPlayer().getUuid());
++            PlayerViolationService.clearPlayer(handler.getPlayer().getUuid());
+         });
+ 
+         BaranCommands.register();
+diff -ruN orig/src/main/java/com/baranac/antixray/AntiXray.java fixed/src/main/java/com/baranac/antixray/AntiXray.java
+--- orig/src/main/java/com/baranac/antixray/AntiXray.java	2026-12-13 20:50:23.687540659 +0000
++++ fixed/src/main/java/com/baranac/antixray/AntiXray.java	2026-12-13 20:51:21.667697030 +0000
+@@ -58,6 +58,19 @@
+         PlayerBlockBreakEvents.AFTER.register(AntiXray::afterBlockBreak);
+     }
+ 
++    /**
++     * Mask for a single-block update. A fixed STONE mask is visible as a pale block inside
++     * deepslate or netherrack, so reuse a neighbouring opaque non-target block instead.
++     * Only call after shouldObfuscate() returned true (all neighbouring chunks are loaded).
++     */
++    public static BlockState maskFor(World world, BlockPos pos) {
++        for (Direction direction : Direction.values()) {
++            BlockState neighbor = world.getBlockState(pos.offset(direction));
++            if (neighbor.isOpaqueFullCube() && !isEnabledTarget(neighbor)) return neighbor;
++        }
++        return MASK_STATE;
++    }
++
+     public static boolean isEnabledTarget(BlockState state) {
+         if (state == null || !BaranConfig.isAntiXrayEnabled()) return false;
+         if (BaranConfig.isAntiXrayOresEnabled() && isOre(state)) return true;
+@@ -195,7 +208,7 @@
+                 || !isEnabledTarget(state)) return;
+ 
+         boolean hidden = shouldObfuscate(serverWorld, pos, state, new ChunkPos(pos));
+-        BlockState clientState = hidden ? MASK_STATE : serverWorld.getBlockState(pos);
++        BlockState clientState = hidden ? maskFor(serverWorld, pos) : serverWorld.getBlockState(pos);
+         serverPlayer.networkHandler.sendPacket(new BlockUpdateS2CPacket(pos, clientState));
+         if (!hidden) {
+             BlockEntity current = serverWorld.getBlockEntity(pos);
+@@ -221,7 +234,8 @@
+          * exact encoded size. If either condition cannot be met, fail open to
+          * the original palette instead of risking malformed chunk data.
+          */
+-        BlockState maskState = chooseExistingMaskState(original);
++        Map<BlockState, Integer> candidates = collectMaskCandidates(original);
++        BlockState maskState = mostCommon(candidates);
+         if (maskState == null) return original;
+ 
+         int originalPacketSize = original.getPacketSize();
+@@ -234,7 +248,7 @@
+                     if (!isEnabledTarget(state)) continue;
+                     BlockPos pos = new BlockPos(startX + x, sectionY + y, startZ + z);
+                     if (shouldObfuscate(world, pos, state, chunkPos)) {
+-                        masked.set(x, y, z, maskState);
++                        masked.set(x, y, z, localMask(original, candidates, x, y, z, maskState));
+                     }
+                 }
+             }
+@@ -248,18 +262,23 @@
+      * Chooses the most common opaque, non-target state already present in this
+      * section. No new local-palette value is introduced by this selection.
+      */
+-    private static BlockState chooseExistingMaskState(PalettedContainer<BlockState> original) {
+-        Map<BlockState, Integer> counts = new HashMap<>();
+-        for (int y = 0; y < 16; y++) {
+-            for (int z = 0; z < 16; z++) {
+-                for (int x = 0; x < 16; x++) {
+-                    BlockState state = original.get(x, y, z);
+-                    if (isEnabledTarget(state) || !state.isOpaqueFullCube()) continue;
+-                    counts.merge(state, 1, Integer::sum);
+-                }
+-            }
++    private static BlockState localMask(PalettedContainer<BlockState> original,
++                                        Map<BlockState, Integer> candidates,
++                                        int x, int y, int z, BlockState fallback) {
++        int[][] offsets = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
++        for (int[] offset : offsets) {
++            int nx = x + offset[0];
++            int ny = y + offset[1];
++            int nz = z + offset[2];
++            if (nx < 0 || nx > 15 || ny < 0 || ny > 15 || nz < 0 || nz > 15) continue;
++            BlockState neighbor = original.get(nx, ny, nz);
++            // Only states already in this section's palette keep the encoded size identical.
++            if (candidates.containsKey(neighbor)) return neighbor;
+         }
++        return fallback;
++    }
+ 
++    private static BlockState mostCommon(Map<BlockState, Integer> counts) {
+         BlockState selected = null;
+         int highestCount = 0;
+         for (Map.Entry<BlockState, Integer> entry : counts.entrySet()) {
+@@ -271,6 +290,21 @@
+         return selected;
+     }
+ 
++    private static Map<BlockState, Integer> collectMaskCandidates(PalettedContainer<BlockState> original) {
++        Map<BlockState, Integer> counts = new HashMap<>();
++        for (int y = 0; y < 16; y++) {
++            for (int z = 0; z < 16; z++) {
++                for (int x = 0; x < 16; x++) {
++                    BlockState state = original.get(x, y, z);
++                    if (isEnabledTarget(state) || !state.isOpaqueFullCube()) continue;
++                    counts.merge(state, 1, Integer::sum);
++                }
++            }
++        }
++
++        return counts;
++    }
++
+     private static void afterBlockBreak(
+             World world, net.minecraft.entity.player.PlayerEntity player, BlockPos brokenPos,
+             BlockState brokenState, BlockEntity brokenEntity) {
+@@ -284,10 +318,14 @@
+             if (!isEnabledTarget(state)
+                     || shouldObfuscate(serverWorld, candidate, state, new ChunkPos(candidate))) continue;
+ 
+-            serverPlayer.networkHandler.sendPacket(new BlockUpdateS2CPacket(serverWorld, candidate));
+             BlockEntity blockEntity = serverWorld.getBlockEntity(candidate);
+-            if (blockEntity != null) {
+-                serverPlayer.networkHandler.sendPacket(BlockEntityUpdateS2CPacket.create(blockEntity));
++            for (ServerPlayerEntity viewer : serverWorld.getPlayers(
++                    other -> other.getBlockPos().isWithinDistance(candidate, 96.0D))) {
++                if (viewer.networkHandler == null) continue;
++                viewer.networkHandler.sendPacket(new BlockUpdateS2CPacket(serverWorld, candidate));
++                if (blockEntity != null) {
++                    viewer.networkHandler.sendPacket(BlockEntityUpdateS2CPacket.create(blockEntity));
++                }
+             }
+         }
+     }
+diff -ruN orig/src/main/java/com/baranac/checks/CombatBypassCheck.java fixed/src/main/java/com/baranac/checks/CombatBypassCheck.java
+--- orig/src/main/java/com/baranac/checks/CombatBypassCheck.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/CombatBypassCheck.java	2026-12-20 17:54:26.758016238 +0000
+@@ -0,0 +1,369 @@
++package com.baranac.checks;
++
++import com.baranac.config.BaranConfig;
++import net.minecraft.entity.Entity;
++import net.minecraft.server.network.ServerPlayerEntity;
++import net.minecraft.server.world.ServerWorld;
++import net.minecraft.util.hit.BlockHitResult;
++import net.minecraft.util.hit.HitResult;
++import net.minecraft.util.math.BlockPos;
++import net.minecraft.util.math.Box;
++import net.minecraft.util.math.Vec3d;
++import net.minecraft.world.RaycastContext;
++
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.Iterator;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.UUID;
++import java.util.concurrent.ConcurrentHashMap;
++
++/**
++ * Server-side counters for the kill-aura techniques seen in public clients:
++ * attacking through walls, several targets in one client tick, "snap" rotations that jump onto
++ * the target for the hit and return, packet-criticals (burst of micro-hop position packets) and
++ * marginal reach exploitation. Each source reports through the shared UnifiedDetectionEngine.
++ */
++public final class CombatBypassCheck {
++    private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
++
++    private static final long MULTI_TARGET_GAP_NANOS = 20_000_000L;
++    private static final long RAW_MOVE_WINDOW_NANOS = 400_000_000L;
++    private static final int MAX_RAW_MOVES = 16;
++    private static final int WALL_SAMPLES_REQUIRED = 3;
++    private static final int SNAP_SCORE_REQUIRED = 6;
++    private static final int MARGINAL_REACH_REQUIRED = 5;
++    private static final double MARGINAL_REACH_OVER = 0.15D;
++
++    private CombatBypassCheck() {}
++
++    /** Called for every raw movement packet at arrival (network thread) for burst timing. */
++    public static void recordRawMove(ServerPlayerEntity player, double x, double y, double z,
++                                     boolean onGround, boolean changesPosition) {
++        if (!changesPosition) return;
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        long now = System.nanoTime();
++        synchronized (state) {
++            state.rawMoves.addLast(new PacketCritPolicy.Move(x, y, z, onGround, now));
++            while (state.rawMoves.size() > MAX_RAW_MOVES) state.rawMoves.removeFirst();
++        }
++    }
++
++    /**
++     * Called on the server thread for every movement packet in processing order, so it is
++     * comparable with attack processing order (arrival order on the network thread is not).
++     */
++    public static void recordProcessedMove(ServerPlayerEntity player) {
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        synchronized (state) {
++            state.moveCounter++;
++        }
++    }
++
++    /** Called by the tick sampler when the server itself moved the player (teleport, portal ...). */
++    public static void noteServerReset(ServerPlayerEntity player, long tick) {
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        synchronized (state) {
++            state.lastServerResetTick = tick;
++        }
++    }
++
++    public static void recordAttack(ServerPlayerEntity player, Entity target) {
++        if (target == null || target == player || !eligible(player) || target.isRemoved()) return;
++
++        ServerWorld world = player.getServerWorld();
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        long nowNanos = System.nanoTime();
++        long tick = world.getTime();
++
++        Vec3d eye = player.getEyePos();
++        Box box = target.getBoundingBox();
++        double nearestX = clamp(eye.x, box.minX, box.maxX);
++        double nearestY = clamp(eye.y, box.minY, box.maxY);
++        double nearestZ = clamp(eye.z, box.minZ, box.maxZ);
++        double nearestDistance = eye.distanceTo(new Vec3d(nearestX, nearestY, nearestZ));
++        double permitted = player.getEntityInteractionRange();
++
++        // The target is seen by the attacker's client with interpolation delay plus network
++        // latency, so a moving target legitimately sits further away on the server. Scale every
++        // distance/aim tolerance by the target's own measured speed.
++        int latencyMillis = LatencyIntegrityCheck.trustedLatency(player);
++        double lagTicks = 3.0D + latencyMillis / 50.0D;
++
++        boolean eyeInsideSolid = !world.getBlockState(BlockPos.ofFloored(eye)).getCollisionShape(
++                world, BlockPos.ofFloored(eye)).isEmpty();
++        boolean occluded = BaranConfig.isWallHitCheckEnabled() && !eyeInsideSolid
++                && fullyOccluded(world, player, eye, box);
++
++        List<PacketCritPolicy.Move> recent = new ArrayList<>();
++        synchronized (state) {
++            for (PacketCritPolicy.Move move : state.rawMoves) {
++                if (nowNanos - move.nanos() <= RAW_MOVE_WINDOW_NANOS) recent.add(move);
++            }
++        }
++        PacketCritPolicy.Kind critKind = PacketCritPolicy.Kind.NONE;
++        if (BaranConfig.isPacketCritCheckEnabled() && recent.size() >= 2) {
++            critKind = PacketCritPolicy.analyze(recent, nearGround(world, player, recent));
++        }
++        boolean teleportBurst = BaranConfig.isTeleportHitCheckEnabled()
++                && recent.size() >= 2 && !player.isGliding() && !player.hasVehicle()
++                && PacketCritPolicy.teleportBurst(recent);
++
++        boolean blinkRelease = BaranConfig.isBlinkReleaseCheckEnabled()
++                && !player.isGliding() && !player.hasVehicle()
++                && PacketCritPolicy.blinkRelease(recent);
++        String blinkEvidence = null;
++        String teleportEvidence = null;
++        String missEvidence = null;
++        String multiEvidence = null;
++        String wallEvidence = null;
++        String critEvidence = null;
++        String reachEvidence = null;
++        synchronized (state) {
++            int moveCounter = state.moveCounter;
++
++            // Target speed from our own samples of the same target (blocks per tick).
++            Vec3d targetPos = target.getPos();
++            double targetSpeed = -1.0D;
++            if (target.getUuid().equals(state.speedTarget) && tick > state.speedTick
++                    && tick - state.speedTick <= 4L && state.speedPos != null) {
++                double tdx = targetPos.x - state.speedPos.x;
++                double tdz = targetPos.z - state.speedPos.z;
++                targetSpeed = Math.sqrt(tdx * tdx + tdz * tdz) / (double) (tick - state.speedTick);
++            }
++            if (!target.getUuid().equals(state.speedTarget) || tick != state.speedTick) {
++                state.speedTarget = target.getUuid();
++                state.speedPos = targetPos;
++                state.speedTick = tick;
++            }
++            double lagSlack = targetSpeed < 0.0D ? Double.NaN : targetSpeed * lagTicks;
++
++            // 1) More than one target without a movement packet in between (Meteor max-targets).
++            if (BaranConfig.isMultiTargetCheckEnabled()
++                    && state.lastTarget != null && !state.lastTarget.equals(target.getUuid())
++                    && state.lastAttackMoveCounter == moveCounter
++                    && nowNanos - state.lastAttackNanos <= MULTI_TARGET_GAP_NANOS) {
++                multiEvidence = String.format(Locale.ROOT,
++                        "two different targets attacked within %.1f ms with no movement packet in between",
++                        (nowNanos - state.lastAttackNanos) / 1_000_000.0D);
++            }
++            state.lastTarget = target.getUuid();
++            state.lastAttackMoveCounter = moveCounter;
++            state.lastAttackNanos = nowNanos;
++
++            // 2) Attacks whose every line of sight is blocked by solid geometry.
++            if (BaranConfig.isWallHitCheckEnabled() && !eyeInsideSolid) {
++                state.wallScore = occluded ? Math.min(12, state.wallScore + 1) : Math.max(0, state.wallScore - 1);
++                if (state.wallScore >= WALL_SAMPLES_REQUIRED) {
++                    wallEvidence = String.format(Locale.ROOT,
++                            "attack with every sampled line to the target hitbox blocked; consecutive=%d; distance=%.2f",
++                            state.wallScore, nearestDistance);
++                    state.wallScore = 0;
++                }
++            }
++
++            // 2b) Teleport aura: a burst of far-apart position packets right before the hit.
++            if (teleportBurst && tick - state.lastServerResetTick > 60L) {
++                teleportEvidence = "position packets more than 1.5 blocks apart arrived within one network "
++                        + "burst immediately before the attack";
++            }
++
++            // 2b') Blink release: held packets delivered in one burst, immediately followed by the hit.
++            if (blinkRelease && tick - state.lastServerResetTick > 60L) {
++                blinkEvidence = "six or more position packets arrived back-to-back (held and released) "
++                        + "right before the attack";
++            }
++
++            // 2c) Hitbox expansion: steady aim whose view ray misses the real hitbox again and again.
++            if (BaranConfig.isHitboxMissCheckEnabled() && !Double.isNaN(lagSlack)) {
++                Rotation last = state.rotations.peekLast();
++                if (last != null && tick - last.tick <= 1L
++                        && RotationSnapPolicy.angleBetween(last.yaw, last.pitch,
++                        player.getYaw(), player.getPitch()) <= 3.0D) {
++                    Box widened = box.expand(0.20D + lagSlack);
++                    Vec3d end = eye.add(player.getRotationVec(1.0F).multiply(permitted + 2.0D));
++                    boolean onTarget = widened.contains(eye) || widened.raycast(eye, end).isPresent();
++                    state.hitboxMiss = onTarget ? Math.max(0, state.hitboxMiss - 1)
++                            : Math.min(12, state.hitboxMiss + 1);
++                    if (state.hitboxMiss >= 6) {
++                        missEvidence = String.format(Locale.ROOT,
++                                "steady view ray missed the real hitbox on %d attacks; distance=%.2f; target-speed=%.2f",
++                                state.hitboxMiss, nearestDistance, targetSpeed);
++                        state.hitboxMiss = 0;
++                    }
++                }
++            }
++
++            // 3) Packet criticals / mace fall-distance spoof.
++            if (critKind != PacketCritPolicy.Kind.NONE) {
++                critEvidence = String.format(Locale.ROOT,
++                        "%s signature before attack; burst-packets=%d",
++                        critKind == PacketCritPolicy.Kind.HEIGHT_SPOOF
++                                ? "fall-distance height-spoof" : "micro-hop critical",
++                        recent.size());
++            }
++
++            // 4) Hits that sit just beyond vanilla reach again and again (lag/backtrack abuse).
++            if (BaranConfig.isMarginalReachCheckEnabled() && !Double.isNaN(lagSlack)) {
++                boolean marginal = nearestDistance > permitted + MARGINAL_REACH_OVER + lagSlack;
++                state.marginalReach = marginal ? Math.min(16, state.marginalReach + 1)
++                        : Math.max(0, state.marginalReach - 1);
++                if (state.marginalReach >= MARGINAL_REACH_REQUIRED) {
++                    reachEvidence = String.format(Locale.ROOT,
++                            "repeated hits beyond vanilla reach; closest-hitbox-distance=%.2f allowed=%.2f lag-slack=%.2f",
++                            nearestDistance, permitted, lagSlack);
++                    state.marginalReach = 0;
++                }
++            }
++
++            // 5) Remember this attack so the following ticks can reveal a snap-back rotation.
++            if (BaranConfig.isSnapRotationCheckEnabled()) {
++                Rotation pre = state.rotations.peekLast();
++                if (pre != null && tick - pre.tick <= 2) {
++                    double snap = RotationSnapPolicy.angleBetween(
++                            pre.yaw, pre.pitch, player.getYaw(), player.getPitch());
++                    if (snap >= RotationSnapPolicy.MIN_SNAP_DEGREES) {
++                        state.pendingSnaps.add(new PendingSnap(tick, pre.yaw, pre.pitch, snap));
++                    } else {
++                        state.snapScore = Math.max(0, state.snapScore - 1);
++                    }
++                }
++            }
++        }
++
++        if (multiEvidence != null) UnifiedDetectionEngine.submit(player, "KillAura_MultiTarget", multiEvidence);
++        if (wallEvidence != null) UnifiedDetectionEngine.submit(player, "KillAura_Walls", wallEvidence);
++        if (critEvidence != null) UnifiedDetectionEngine.submit(player, "KillAura_PacketCrit", critEvidence);
++        if (teleportEvidence != null) UnifiedDetectionEngine.submit(player, "KillAura_TeleportHit", teleportEvidence);
++        if (blinkEvidence != null) UnifiedDetectionEngine.submit(player, "KillAura_BlinkRelease", blinkEvidence);
++        if (missEvidence != null) UnifiedDetectionEngine.submit(player, "KillAura_HitboxMiss", missEvidence);
++        if (reachEvidence != null) UnifiedDetectionEngine.submit(player, "EntityReach_Marginal", reachEvidence);
++    }
++
++    /** End-of-tick sampling of the view direction; resolves pending snap-back candidates. */
++    public static void tick(ServerWorld world, ServerPlayerEntity player) {
++        if (!BaranConfig.isSnapRotationCheckEnabled() || !eligible(player)) return;
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        long tick = world.getTime();
++        String evidence = null;
++        synchronized (state) {
++            float yaw = player.getYaw();
++            float pitch = player.getPitch();
++            Iterator<PendingSnap> iterator = state.pendingSnaps.iterator();
++            while (iterator.hasNext()) {
++                PendingSnap pending = iterator.next();
++                if (tick <= pending.attackTick) continue;
++                pending.bestResidual = Math.min(pending.bestResidual,
++                        RotationSnapPolicy.angleBetween(pending.preYaw, pending.prePitch, yaw, pitch));
++                if (RotationSnapPolicy.snapAndReturn(pending.snapDegrees, pending.bestResidual)) {
++                    state.snapScore = Math.min(16, state.snapScore + 2);
++                    iterator.remove();
++                } else if (tick - pending.attackTick >= 3) {
++                    state.snapScore = Math.max(0, state.snapScore - 1);
++                    iterator.remove();
++                }
++            }
++            if (state.snapScore >= SNAP_SCORE_REQUIRED) {
++                evidence = String.format(Locale.ROOT,
++                        "view snapped onto the target for the attack and returned to the previous direction; score=%d",
++                        state.snapScore);
++                state.snapScore = 0;
++            }
++            state.rotations.addLast(new Rotation(tick, yaw, pitch));
++            while (state.rotations.size() > 6) state.rotations.removeFirst();
++            while (state.pendingSnaps.size() > 8) state.pendingSnaps.remove(0);
++        }
++        if (evidence != null) UnifiedDetectionEngine.submit(player, "KillAura_SnapBack", evidence);
++    }
++
++    public static void clear(UUID id) {
++        STATES.remove(id);
++    }
++
++    private static boolean eligible(ServerPlayerEntity player) {
++        return player != null && player.isAlive() && !player.isSpectator() && !player.isCreative();
++    }
++
++    /** True only when none of the sampled lines from the eye to the hitbox is clear (vanilla outline rule). */
++    private static boolean fullyOccluded(ServerWorld world, ServerPlayerEntity player, Vec3d eye, Box box) {
++        double inset = 0.02D;
++        double minX = box.minX + inset;
++        double maxX = box.maxX - inset;
++        double minY = box.minY + inset;
++        double maxY = box.maxY - inset;
++        double minZ = box.minZ + inset;
++        double maxZ = box.maxZ - inset;
++        Vec3d[] points = {
++                new Vec3d((minX + maxX) * 0.5D, (minY + maxY) * 0.5D, (minZ + maxZ) * 0.5D),
++                new Vec3d(minX, minY, minZ), new Vec3d(maxX, minY, minZ),
++                new Vec3d(minX, maxY, minZ), new Vec3d(minX, minY, maxZ),
++                new Vec3d(maxX, maxY, minZ), new Vec3d(maxX, minY, maxZ),
++                new Vec3d(minX, maxY, maxZ), new Vec3d(maxX, maxY, maxZ)
++        };
++        for (Vec3d point : points) {
++            BlockHitResult hit = world.raycast(new RaycastContext(
++                    eye, point, RaycastContext.ShapeType.OUTLINE,
++                    RaycastContext.FluidHandling.NONE, player));
++            if (hit.getType() == HitResult.Type.MISS) return false;
++            // A hit that lands on the target itself (entity inside a block edge) is not an obstruction.
++            if (hit.getPos().squaredDistanceTo(point) < 0.09D) return false;
++        }
++        return true;
++    }
++
++    private static boolean nearGround(ServerWorld world, ServerPlayerEntity player,
++                                      List<PacketCritPolicy.Move> moves) {
++        double lowest = Double.MAX_VALUE;
++        PacketCritPolicy.Move reference = moves.get(moves.size() - 1);
++        for (PacketCritPolicy.Move move : moves) {
++            if (move.y() < lowest) {
++                lowest = move.y();
++                reference = move;
++            }
++        }
++        Box probe = player.getBoundingBox().offset(
++                reference.x() - player.getX(), (lowest - 0.35D) - player.getY(), reference.z() - player.getZ());
++        return !world.isBlockSpaceEmpty(player, probe);
++    }
++
++    private static double clamp(double value, double min, double max) {
++        return Math.max(min, Math.min(max, value));
++    }
++
++    private record Rotation(long tick, float yaw, float pitch) {}
++
++    private static final class PendingSnap {
++        private final long attackTick;
++        private final float preYaw;
++        private final float prePitch;
++        private final double snapDegrees;
++        private double bestResidual = Double.MAX_VALUE;
++
++        private PendingSnap(long attackTick, float preYaw, float prePitch, double snapDegrees) {
++            this.attackTick = attackTick;
++            this.preYaw = preYaw;
++            this.prePitch = prePitch;
++            this.snapDegrees = snapDegrees;
++        }
++    }
++
++    private static final class State {
++        private final ArrayDeque<PacketCritPolicy.Move> rawMoves = new ArrayDeque<>();
++        private final ArrayDeque<Rotation> rotations = new ArrayDeque<>();
++        private final List<PendingSnap> pendingSnaps = new ArrayList<>();
++        private int moveCounter;
++        private int lastAttackMoveCounter = -1;
++        private long lastAttackNanos;
++        private UUID lastTarget;
++        private int wallScore;
++        private int hitboxMiss;
++        private long lastServerResetTick = Long.MIN_VALUE / 2;
++        private UUID speedTarget;
++        private Vec3d speedPos;
++        private long speedTick;
++        private int snapScore;
++        private int marginalReach;
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/CombatRateCheck.java fixed/src/main/java/com/baranac/checks/CombatRateCheck.java
+--- orig/src/main/java/com/baranac/checks/CombatRateCheck.java	2026-12-13 20:50:23.687579746 +0000
++++ fixed/src/main/java/com/baranac/checks/CombatRateCheck.java	2026-12-13 20:51:06.648715680 +0000
+@@ -229,7 +229,7 @@
+                 state.evidence *= 0.30;
+             }
+             if (shouldFlagAutoClicker) state.lastAutoClickerFlagAt = now;
+-            state.lastTarget = target;
++            state.lastTarget = new java.lang.ref.WeakReference<>(target);
+         }
+ 
+         if (shouldFlagAutoClicker) {
+@@ -255,11 +255,12 @@
+     }
+ 
+     private static double currentTargetError(ServerPlayerEntity player, State state, long now) {
+-        if (state.lastTarget == null || now - state.lastAttackAt > TARGET_WINDOW
+-                || state.lastTarget.isRemoved() || state.lastTarget.getWorld() != player.getWorld()) {
++        Entity lastTarget = state.lastTarget == null ? null : state.lastTarget.get();
++        if (lastTarget == null || now - state.lastAttackAt > TARGET_WINDOW
++                || lastTarget.isRemoved() || lastTarget.getWorld() != player.getWorld()) {
+             return Double.NaN;
+         }
+-        return angleError(player, state.lastTarget);
++        return angleError(player, lastTarget);
+     }
+ 
+     private static double angleError(ServerPlayerEntity player, Entity target) {
+@@ -475,7 +476,7 @@
+         private int rotationPacketsSinceAttack;
+         private int movementPacketsSinceAttack;
+         private double evidence;
+-        private Entity lastTarget;
++        private java.lang.ref.WeakReference<Entity> lastTarget;
+         private net.minecraft.world.World lastWorld;
+         private Vec3d lastPosition;
+ 
+diff -ruN orig/src/main/java/com/baranac/checks/GroundTransitionPolicy.java fixed/src/main/java/com/baranac/checks/GroundTransitionPolicy.java
+--- orig/src/main/java/com/baranac/checks/GroundTransitionPolicy.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/GroundTransitionPolicy.java	2026-12-14 11:29:45.123216501 +0000
+@@ -0,0 +1,32 @@
++package com.baranac.checks;
++
++/**
++ * Validates client-reported onGround flips. A speed grace window may only be granted for a
++ * transition that vanilla physics can actually produce; otherwise a client could alternate the
++ * onGround flag every tick and keep the speed check permanently suspended.
++ */
++final class GroundTransitionPolicy {
++    private static final double TAKEOFF_MIN_RISE = 0.05D;
++    private static final double LANDING_MAX_RISE = 0.02D;
++
++    private GroundTransitionPolicy() {}
++
++    /** Ground -> air: a real hop/jump/step rises, or the player walked off an edge (no support). */
++    static boolean takeoffValid(double verticalDelta, boolean supportedBelow) {
++        return verticalDelta > TAKEOFF_MIN_RISE || !supportedBelow;
++    }
++
++    /** Air -> ground: needs real support, downward (or flat) arrival and a legitimate takeoff. */
++    static boolean landingValid(boolean airborneStartValid, boolean supportedBelow, double verticalDelta) {
++        return airborneStartValid && supportedBelow && verticalDelta <= LANDING_MAX_RISE;
++    }
++
++    /** True when a flip of the onGround flag deserves the short movement grace. */
++    static boolean graceAllowed(boolean wasOnGround, boolean onGround, double verticalDelta,
++                                boolean supportedBelow, boolean airborneStartValid) {
++        if (wasOnGround == onGround) return false;
++        return wasOnGround
++                ? takeoffValid(verticalDelta, supportedBelow)
++                : landingValid(airborneStartValid, supportedBelow, verticalDelta);
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/InputConsistencyPolicy.java fixed/src/main/java/com/baranac/checks/InputConsistencyPolicy.java
+--- orig/src/main/java/com/baranac/checks/InputConsistencyPolicy.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/InputConsistencyPolicy.java	2026-12-20 12:02:33.294107819 +0000
+@@ -0,0 +1,32 @@
++package com.baranac.checks;
++
++/**
++ * Cross-checks the client-sent input state against what the server observes. All rules are
++ * about states vanilla input handling cannot produce for more than a tick or two.
++ */
++final class InputConsistencyPolicy {
++    static final double MIN_MOVING_DISTANCE = 0.08D;
++
++    private InputConsistencyPolicy() {}
++
++    /**
++     * Sprinting requires forward input. A client that keeps the sprint flag while only strafing
++     * or moving backwards (omni-sprint / strafe modules) gets the +30% sprint speed in every
++     * direction.
++     */
++    static boolean omniSprint(boolean serverSprinting, boolean forward, boolean backward,
++                              boolean left, boolean right, double horizontalDistance) {
++        if (!serverSprinting || horizontalDistance < MIN_MOVING_DISTANCE) return false;
++        boolean anyMovementKey = forward || backward || left || right;
++        // Pure "no keys" is coasting after a stop (sprint flag clears a tick later); the cheat
++        // pattern is sprint held while pressing keys that cannot sustain it.
++        return anyMovementKey && !forward;
++    }
++
++    /** Movement keys held while a server-side container screen is open (inventory-move modules). */
++    static boolean inventoryMove(boolean containerOpen, boolean forward, boolean backward,
++                                 boolean left, boolean right, double horizontalDistance) {
++        return containerOpen && (forward || backward || left || right)
++                && horizontalDistance >= MIN_MOVING_DISTANCE;
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/LatencyIntegrityCheck.java fixed/src/main/java/com/baranac/checks/LatencyIntegrityCheck.java
+--- orig/src/main/java/com/baranac/checks/LatencyIntegrityCheck.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/LatencyIntegrityCheck.java	2026-12-20 17:54:26.746567350 +0000
+@@ -0,0 +1,120 @@
++package com.baranac.checks;
++
++import com.baranac.config.BaranConfig;
++import net.minecraft.server.network.ServerPlayerEntity;
++import net.minecraft.server.world.ServerWorld;
++
++import java.util.ArrayDeque;
++import java.util.Locale;
++import java.util.Map;
++import java.util.UUID;
++import java.util.concurrent.ConcurrentHashMap;
++
++/**
++ * Protects lag-based tolerances from ping spoofing. Clients with a "PingSpoof" module delay
++ * keep-alive replies so the reported latency jumps by hundreds of milliseconds, which widens
++ * every reach, aim and speed allowance. Real network trouble also disturbs the movement
++ * packets; a spoofed ping does not.
++ *
++ * - trustedLatency() never lets the value used for tolerances exceed the player's own long-run
++ *   baseline by more than a small margin.
++ * - A large, sustained jump over the baseline while movement packets keep arriving perfectly
++ *   regularly is reported as supporting evidence.
++ */
++public final class LatencyIntegrityCheck {
++    private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
++    private static final int BASELINE_SECONDS = 90;
++    private static final int MIN_BASELINE_SAMPLES = 10;
++    private static final int MAX_TRUSTED_EXCESS_MILLIS = 100;
++    private static final int SPOOF_EXCESS_MILLIS = 150;
++    private static final int MAX_LATENCY_MILLIS = 400;
++    private static final int ARRIVAL_WINDOW = 60;
++    private static final long WINDOW_NANOS = 2_000_000_000L;
++    private static final long MAX_REGULAR_GAP_NANOS = 80_000_000L;
++    private static final long REPORT_COOLDOWN_NANOS = 30_000_000_000L;
++
++    private LatencyIntegrityCheck() {}
++
++    /** Network thread: arrival time of a position packet. */
++    public static void recordArrival(ServerPlayerEntity player) {
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        long now = System.nanoTime();
++        synchronized (state) {
++            state.arrivals.addLast(now);
++            while (state.arrivals.size() > ARRIVAL_WINDOW) state.arrivals.removeFirst();
++        }
++    }
++
++    /** Latency to use for tolerance calculations: spoofed jumps are not allowed to widen them. */
++    public static int trustedLatency(ServerPlayerEntity player) {
++        int current = currentLatency(player);
++        State state = STATES.get(player.getUuid());
++        if (state == null) return current;
++        synchronized (state) {
++            if (state.baseline < 0) return current;
++            return Math.min(current, state.baseline + MAX_TRUSTED_EXCESS_MILLIS);
++        }
++    }
++
++    public static void tick(ServerWorld world, ServerPlayerEntity player) {
++        if (!BaranConfig.isEnabled() || player.networkHandler == null) return;
++        // One sample per second per player, staggered by entity id.
++        if ((world.getTime() + player.getId()) % 20L != 0L) return;
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        int latency = currentLatency(player);
++        long now = System.nanoTime();
++        String evidence = null;
++        synchronized (state) {
++            state.samples.addLast(latency);
++            while (state.samples.size() > BASELINE_SECONDS) state.samples.removeFirst();
++            if (state.samples.size() >= MIN_BASELINE_SAMPLES) {
++                int min = Integer.MAX_VALUE;
++                for (int sample : state.samples) min = Math.min(min, sample);
++                state.baseline = min;
++            }
++            if (state.baseline < 0 || !BaranConfig.isLatencySpoofCheckEnabled()) return;
++
++            boolean regular = movementIsRegular(state, now);
++            boolean jumped = latency >= state.baseline + SPOOF_EXCESS_MILLIS;
++            state.suspiciousSeconds = regular && jumped ? state.suspiciousSeconds + 1 : 0;
++            if (state.suspiciousSeconds >= 4 && now - state.lastReport >= REPORT_COOLDOWN_NANOS) {
++                state.lastReport = now;
++                evidence = String.format(Locale.ROOT,
++                        "reported latency %d ms vs baseline %d ms while movement packets stay perfectly regular",
++                        latency, state.baseline);
++                state.suspiciousSeconds = 0;
++            }
++        }
++        if (evidence != null) UnifiedDetectionEngine.submit(player, "Latency_Spoof", evidence);
++    }
++
++    public static void clear(UUID id) {
++        STATES.remove(id);
++    }
++
++    private static int currentLatency(ServerPlayerEntity player) {
++        if (player.networkHandler == null) return 0;
++        return Math.max(0, Math.min(MAX_LATENCY_MILLIS, player.networkHandler.getLatency()));
++    }
++
++    /** At least 30 position packets in the last two seconds and no gap above 80 ms. */
++    private static boolean movementIsRegular(State state, long now) {
++        int count = 0;
++        long previous = -1L;
++        for (long arrival : state.arrivals) {
++            if (now - arrival > WINDOW_NANOS) continue;
++            if (previous >= 0L && arrival - previous > MAX_REGULAR_GAP_NANOS) return false;
++            previous = arrival;
++            count++;
++        }
++        return count >= 30;
++    }
++
++    private static final class State {
++        private final ArrayDeque<Long> arrivals = new ArrayDeque<>();
++        private final ArrayDeque<Integer> samples = new ArrayDeque<>();
++        private int baseline = -1;
++        private int suspiciousSeconds;
++        private long lastReport;
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/MovementPhysicsModel.java fixed/src/main/java/com/baranac/checks/MovementPhysicsModel.java
+--- orig/src/main/java/com/baranac/checks/MovementPhysicsModel.java	2026-12-13 20:50:23.687609543 +0000
++++ fixed/src/main/java/com/baranac/checks/MovementPhysicsModel.java	2026-12-13 20:50:33.184685252 +0000
+@@ -20,8 +20,9 @@
+ 
+         double forward = (input.forward() ? 1.0D : 0.0D)
+                 - (input.backward() ? 1.0D : 0.0D);
+-        double sideways = (input.right() ? 1.0D : 0.0D)
+-                - (input.left() ? 1.0D : 0.0D);
++        // Vanilla: left strafe is +1 and right strafe is -1 (KeyboardInput).
++        double sideways = (input.left() ? 1.0D : 0.0D)
++                - (input.right() ? 1.0D : 0.0D);
+ 
+         double magnitudeSquared = forward * forward + sideways * sideways;
+         if (magnitudeSquared < 1.0E-8D) return Vec3d.ZERO;
+diff -ruN orig/src/main/java/com/baranac/checks/MovementPredictionEngine.java fixed/src/main/java/com/baranac/checks/MovementPredictionEngine.java
+--- orig/src/main/java/com/baranac/checks/MovementPredictionEngine.java	2026-12-13 20:50:23.687620922 +0000
++++ fixed/src/main/java/com/baranac/checks/MovementPredictionEngine.java	2026-12-20 17:52:30.662692425 +0000
+@@ -39,6 +39,11 @@
+     private static final int MOVEMENT_LOCK_TICKS = 6;
+     private static final long REPORT_COOLDOWN_NANOS = 300_000_000L;
+     private static final long NOWEB_REPORT_COOLDOWN_NANOS = 200_000_000L;
++    private static final long NOSLOW_REPORT_COOLDOWN_NANOS = 400_000_000L;
++    private static final int NOSLOW_SAMPLES_REQUIRED = 3;
++    private static final int OMNI_SAMPLES_REQUIRED = 6;
++    private static final int INVMOVE_SAMPLES_REQUIRED = 12;
++    private static final double MAX_SETBACK_DISTANCE_SQUARED = 12.0D * 12.0D;
+ 
+     private static final AtomicLong INPUT_PACKETS = new AtomicLong();
+     private static final AtomicLong MOVEMENT_PACKETS = new AtomicLong();
+@@ -47,6 +52,7 @@
+     private static final AtomicLong SPEED_FLAGS = new AtomicLong();
+     private static final AtomicLong SPIDER_FLAGS = new AtomicLong();
+     private static final AtomicLong NOWEB_FLAGS = new AtomicLong();
++    private static final AtomicLong NOSLOW_FLAGS = new AtomicLong();
+     private static final AtomicLong SETBACKS = new AtomicLong();
+     private static final AtomicLong REBASES = new AtomicLong();
+     private static final AtomicLong BLOCKED_POSITION_PACKETS = new AtomicLong();
+@@ -120,6 +126,7 @@
+                 + " speedFlags=" + SPEED_FLAGS.get()
+                 + " spiderFlags=" + SPIDER_FLAGS.get()
+                 + " noWebFlags=" + NOWEB_FLAGS.get()
++                + " noSlowFlags=" + NOSLOW_FLAGS.get()
+                 + " setbacks=" + SETBACKS.get()
+                 + " rebases=" + REBASES.get()
+                 + " lockEvents=" + LOCK_EVENTS.get()
+@@ -139,11 +146,17 @@
+         boolean speedFlag = false;
+         boolean spiderFlag = false;
+         boolean noWebFlag = false;
++        boolean noSlowFlag = false;
++        boolean omniSprintFlag = false;
++        boolean invMoveFlag = false;
+         boolean setback = false;
+         Vec3d setbackPosition = null;
+         String speedEvidence = "";
+         String spiderEvidence = "";
+         String noWebEvidence = "";
++        String noSlowEvidence = "";
++        String omniSprintEvidence = "";
++        String invMoveEvidence = "";
+ 
+         synchronized (state) {
+             if (state.lastPosition == null || state.lastWorld != world) {
+@@ -218,6 +231,9 @@
+             boolean onGround = player.isOnGround();
+             boolean wasOnGround = state.lastOnGround;
+             boolean groundedForModel = onGround || wasOnGround;
++            Box supportProbe = currentBox.offset(0.0D, -0.0626D, 0.0D);
++            boolean supportedBelow = !world.isBlockSpaceEmpty(player, supportProbe)
++                    || !world.getOtherEntities(player, supportProbe).isEmpty();
+ 
+             // PLAYER_INPUT is sent when key states change, not as a required
+             // per-tick heartbeat. Preserve the last known state until a release
+@@ -245,9 +261,34 @@
+             boolean sneaking = player.isSneaking()
+                     || currentInput != null && currentInput.sneak();
+             double itemUseMultiplier = player.isUsingItem() ? 0.20D : 1.0D;
++            state.usingItemTicks = player.isUsingItem()
++                    ? Math.min(1200, state.usingItemTicks + elapsedTicks) : 0;
+             Vec3d inputDirection = MovementPhysicsModel.inputDirection(currentInput, player.getYaw());
+ 
++            boolean onSoulSurface = supportState.isOf(Blocks.SOUL_SAND)
++                    || supportState.isOf(Blocks.SOUL_SOIL);
++            // A datapack may remove Soul Speed; a missing entry must not throw inside
++            // the packet handler (that would disconnect the player).
++            int soulSpeedLevel = onSoulSurface
++                    ? player.getWorld().getRegistryManager()
++                            .getOrThrow(net.minecraft.registry.RegistryKeys.ENCHANTMENT)
++                            .getEntry(Enchantments.SOUL_SPEED.getValue())
++                            .map(entry -> EnchantmentHelper.getEquipmentLevel(entry, player))
++                            .orElse(0)
++                    : 0;
++            double soulSpeedAllowance = soulSpeedLevel > 0
++                    ? 1.0D + soulSpeedLevel * 0.18D : 1.0D;
++            // Honey and (without Soul Speed) soul sand multiply horizontal velocity by 0.4 every tick
++            // while the player stands on them, i.e. an extra 0.4 on top of ground drag. Clients with
++            // "NoSlow: honey / soul sand" ignore it. Only applied for a steady ground contact.
++            double blockVelocityMultiplier = 1.0D;
++            if (onGround && wasOnGround
++                    && (supportState.isOf(Blocks.HONEY_BLOCK)
++                    || (supportState.isOf(Blocks.SOUL_SAND) && soulSpeedLevel == 0))) {
++                blockVelocityMultiplier = 0.40D;
++            }
+             double drag = MovementPhysicsModel.horizontalDrag(slipperiness, groundedForModel);
++            drag *= blockVelocityMultiplier;
+             double offGroundSpeed = ((PlayerEntityMovementAccessor) (Object) player)
+                     .baranac$getOffGroundSpeed();
+             double acceleration = MovementPhysicsModel.acceleration(
+@@ -262,18 +303,9 @@
+                     ? 0 : Math.max(0, player.networkHandler.getLatency());
+             // Tick gaps are excluded above; this small margin covers packet and
+             // collision rounding without masking a sustained movement multiplier.
+-            double networkAllowance = (0.018D + Math.min(0.035D, latencyMillis / 1000.0D * 0.08D)) * elapsedTicks;
++            double cappedLatency = Math.min(300, latencyMillis);
++            double networkAllowance = (0.018D + Math.min(0.035D, cappedLatency / 1000.0D * 0.08D)) * elapsedTicks;
+ 
+-            boolean onSoulSurface = supportState.isOf(Blocks.SOUL_SAND)
+-                    || supportState.isOf(Blocks.SOUL_SOIL);
+-            int soulSpeedLevel = onSoulSurface
+-                    ? EnchantmentHelper.getEquipmentLevel(
+-                            player.getWorld().getRegistryManager()
+-                                    .getOrThrow(net.minecraft.registry.RegistryKeys.ENCHANTMENT)
+-                                    .getEntry(Enchantments.SOUL_SPEED.getValue()).orElseThrow(), player)
+-                    : 0;
+-            double soulSpeedAllowance = soulSpeedLevel > 0
+-                    ? 1.0D + soulSpeedLevel * 0.18D : 1.0D;
+             double predictedLimit = predictedDistance * soulSpeedAllowance + networkAllowance;
+ 
+             StatusEffectInstance speedEffect = player.getStatusEffect(StatusEffects.SPEED);
+@@ -293,11 +325,18 @@
+             if (player.hurtTime > 0) state.impulseGraceTicks = 5;
+             else state.impulseGraceTicks = Math.max(0, state.impulseGraceTicks - elapsedTicks);
+ 
+-            if (onGround != wasOnGround) {
++            // A flip of the client-reported onGround flag only earns grace when vanilla physics
++            // can produce it; alternating the flag every tick must not suspend the speed check.
++            if (onGround != wasOnGround
++                    && GroundTransitionPolicy.graceAllowed(wasOnGround, onGround, verticalDelta,
++                    supportedBelow, state.airborneStartValid)) {
+                 state.movementGraceTicks = Math.max(state.movementGraceTicks, 2);
+             } else {
+                 state.movementGraceTicks = Math.max(0, state.movementGraceTicks - elapsedTicks);
+             }
++            if (wasOnGround && !onGround) {
++                state.airborneStartValid = GroundTransitionPolicy.takeoffValid(verticalDelta, supportedBelow);
++            }
+ 
+             boolean speedModeSupported = !inWaterOrLava
+                     && !insideCobweb
+@@ -340,6 +379,75 @@
+                 state.speedSamples = 0;
+             }
+ 
++            // NoSlow: while an item is in use vanilla scales movement input to 20%. The model's
++            // acceleration already contains that factor, so its steady-state displacement is the
++            // ceiling; a client that ignores the slowdown walks at several times that distance.
++            double noSlowSteady = NoSlowPolicy.steadyDisplacement(acceleration, drag);
++            boolean noSlowOutlier = BaranConfig.isNoSlowCheckEnabled()
++                    && speedModeSupported
++                    && state.warmupTicks == 0
++                    && state.attributeGraceTicks == 0
++                    && state.movementGraceTicks == 0
++                    && state.impulseGraceTicks == 0
++                    && NoSlowPolicy.outlier(player.isUsingItem(), state.usingItemTicks,
++                    horizontalDistance, noSlowSteady, drag, elapsedTicks,
++                    networkAllowance, soulSpeedAllowance, false);
++            state.noSlowSamples = noSlowOutlier
++                    ? Math.min(32, state.noSlowSamples + 1)
++                    : Math.max(0, state.noSlowSamples - 1);
++            if (state.noSlowSamples >= NOSLOW_SAMPLES_REQUIRED
++                    && now - state.lastNoSlowReport >= NOSLOW_REPORT_COOLDOWN_NANOS) {
++                state.lastNoSlowReport = now;
++                noSlowFlag = true;
++                noSlowEvidence = String.format(java.util.Locale.ROOT,
++                        "movement while using an item exceeded the 20%% slowdown; observed=%.4f; "
++                                + "steady-limit=%.4f; using-ticks=%d; sprint=%s; attribute=%.4f; samples=%d",
++                        horizontalDistance, noSlowSteady, state.usingItemTicks,
++                        player.isSprinting(), movementAttribute, state.noSlowSamples);
++                state.noSlowSamples = 0;
++            }
++
++            // Sprint without forward input: vanilla drops the sprint flag, omni-sprint keeps it
++            // and gets the +30% speed in every direction.
++            boolean omniStep = BaranConfig.isOmniSprintCheckEnabled() && currentInput != null
++                    && state.warmupTicks == 0 && state.impulseGraceTicks == 0
++                    && InputConsistencyPolicy.omniSprint(player.isSprinting(),
++                    currentInput.forward(), currentInput.backward(),
++                    currentInput.left(), currentInput.right(), horizontalDistance);
++            state.omniSprintSamples = omniStep
++                    ? Math.min(32, state.omniSprintSamples + elapsedTicks)
++                    : Math.max(0, state.omniSprintSamples - 1);
++            if (state.omniSprintSamples >= OMNI_SAMPLES_REQUIRED
++                    && now - state.lastOmniReport >= NOSLOW_REPORT_COOLDOWN_NANOS) {
++                state.lastOmniReport = now;
++                omniSprintFlag = true;
++                omniSprintEvidence = String.format(java.util.Locale.ROOT,
++                        "sprint flag held without forward input; keys f=%s b=%s l=%s r=%s; horizontal=%.3f; samples=%d",
++                        currentInput.forward(), currentInput.backward(), currentInput.left(),
++                        currentInput.right(), horizontalDistance, state.omniSprintSamples);
++                state.omniSprintSamples = 0;
++            }
++
++            // Movement keys while a server-side container screen is open (InvMove modules).
++            boolean invStep = BaranConfig.isInventoryMoveCheckEnabled() && currentInput != null
++                    && state.warmupTicks == 0 && state.impulseGraceTicks == 0
++                    && InputConsistencyPolicy.inventoryMove(
++                    player.currentScreenHandler != player.playerScreenHandler,
++                    currentInput.forward(), currentInput.backward(),
++                    currentInput.left(), currentInput.right(), horizontalDistance);
++            state.invMoveSamples = invStep
++                    ? Math.min(32, state.invMoveSamples + elapsedTicks)
++                    : Math.max(0, state.invMoveSamples - 2);
++            if (state.invMoveSamples >= INVMOVE_SAMPLES_REQUIRED
++                    && now - state.lastInvMoveReport >= NOSLOW_REPORT_COOLDOWN_NANOS) {
++                state.lastInvMoveReport = now;
++                invMoveFlag = true;
++                invMoveEvidence = String.format(java.util.Locale.ROOT,
++                        "moving with movement keys held while a container screen is open; horizontal=%.3f; samples=%d",
++                        horizontalDistance, state.invMoveSamples);
++                state.invMoveSamples = 0;
++            }
++
+             state.webTicks = insideCobweb ? Math.min(1200, state.webTicks + elapsedTicks) : 0;
+             // Cobweb movement is adjudicated independently of the general Speed
+             // warmup and impulse grace. The first entry sample is allowed; the next
+@@ -354,7 +462,10 @@
+                     horizontalDistance,
+                     predictedDistance,
+                     networkAllowance,
+-                    state.impulseGraceTicks > 0);
++                    state.impulseGraceTicks > 0)
++                    || NoWebEvidencePolicy.verticalViolation(
++                    currentInsideCobweb, previousInsideCobweb, state.webTicks,
++                    elapsedTicks, verticalDelta, state.impulseGraceTicks > 0);
+ 
+             state.noWebSamples = noWebOutlier
+                     ? Math.min(32, state.noWebSamples + 1)
+@@ -365,8 +476,8 @@
+                 noWebFlag = true;
+                 noWebEvidence = String.format(java.util.Locale.ROOT,
+                         "cobweb vector slowdown exceeded; observed=%.4f; predicted-web-limit=%.4f; " +
+-                        "web-ticks=%d; attribute=%.4f; speed-effect=%d; slowness-effect=%d; samples=%d",
+-                        horizontalDistance, webExpectedDistance, state.webTicks,
++                        "dy=%.4f; web-ticks=%d; attribute=%.4f; speed-effect=%d; slowness-effect=%d; samples=%d",
++                        horizontalDistance, webExpectedDistance, verticalDelta, state.webTicks,
+                         movementAttribute, speedAmplifier, slownessAmplifier,
+                         state.noWebSamples);
+                 state.noWebSamples = 0;
+@@ -420,7 +531,7 @@
+                 state.lastSafePosition = position;
+             }
+ 
+-            boolean confirmedMovementFlag = speedFlag || spiderFlag || noWebFlag;
++            boolean confirmedMovementFlag = speedFlag || spiderFlag || noWebFlag || noSlowFlag || omniSprintFlag;
+             if (confirmedMovementFlag) {
+                 // Correct immediately, then reject further position packets for a
+                 // short server-tick window. If setback is disabled, lock at the
+@@ -428,9 +539,14 @@
+                 state.positionLockUntilTick = Math.max(
+                         state.positionLockUntilTick, tick + MOVEMENT_LOCK_TICKS);
+                 LOCK_EVENTS.incrementAndGet();
+-                setbackPosition = BaranConfig.isMovementSetbackEnabled()
+-                        ? (state.lastSafePosition != null ? state.lastSafePosition : state.lastPosition)
+-                        : position;
++                // lastSafePosition is frozen while a player swims or sits in cobwebs, so it can be
++                // far behind. Never rubber-band further than MAX_SETBACK_DISTANCE; fall back to the
++                // previous accepted position instead.
++                Vec3d safe = state.lastSafePosition;
++                if (safe == null || safe.squaredDistanceTo(position) > MAX_SETBACK_DISTANCE_SQUARED) {
++                    safe = state.lastPosition;
++                }
++                setbackPosition = BaranConfig.isMovementSetbackEnabled() ? safe : position;
+                 setback = setbackPosition != null;
+                 if (setback) {
+                     state.resetMotion(setbackPosition, world, tick, currentInput, Vec3d.ZERO, player.getYaw());
+@@ -477,6 +593,18 @@
+             UnifiedDetectionEngine.submit(player, "Physics_Spider", spiderEvidence
+                     + (setback ? "; setback=applied" : ""));
+         }
++        if (omniSprintFlag) {
++            UnifiedDetectionEngine.submit(player, "Physics_OmniSprint", omniSprintEvidence
++                    + (setback ? "; setback=applied" : ""));
++        }
++        if (invMoveFlag) {
++            UnifiedDetectionEngine.submit(player, "Physics_InvMove", invMoveEvidence);
++        }
++        if (noSlowFlag) {
++            NOSLOW_FLAGS.incrementAndGet();
++            UnifiedDetectionEngine.submit(player, "Physics_NoSlow", noSlowEvidence
++                    + (setback ? "; setback=applied" : ""));
++        }
+         if (noWebFlag) {
+             NOWEB_FLAGS.incrementAndGet();
+             UnifiedDetectionEngine.submit(player, "Physics_NoWeb", noWebEvidence
+@@ -564,6 +692,14 @@
+         private int speedSamples;
+         private int spiderSamples;
+         private int noWebSamples;
++        private int noSlowSamples;
++        private int omniSprintSamples;
++        private int invMoveSamples;
++        private long lastOmniReport;
++        private long lastInvMoveReport;
++        private int usingItemTicks;
++        private boolean airborneStartValid = true;
++        private long lastNoSlowReport;
+         private int webTicks;
+         private int impulseGraceTicks;
+         private int jumpGraceTicks;
+@@ -605,6 +741,11 @@
+             speedSamples = 0;
+             spiderSamples = 0;
+             noWebSamples = 0;
++            noSlowSamples = 0;
++            omniSprintSamples = 0;
++            invMoveSamples = 0;
++            usingItemTicks = 0;
++            airborneStartValid = true;
+             webTicks = 0;
+             impulseGraceTicks = 0;
+             jumpGraceTicks = 0;
+@@ -628,6 +769,11 @@
+             speedSamples = 0;
+             spiderSamples = 0;
+             noWebSamples = 0;
++            noSlowSamples = 0;
++            omniSprintSamples = 0;
++            invMoveSamples = 0;
++            usingItemTicks = 0;
++            airborneStartValid = true;
+             webTicks = 0;
+             lastVerticalDelta = 0.0D;
+         }
+diff -ruN orig/src/main/java/com/baranac/checks/NoSlowPolicy.java fixed/src/main/java/com/baranac/checks/NoSlowPolicy.java
+--- orig/src/main/java/com/baranac/checks/NoSlowPolicy.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/NoSlowPolicy.java	2026-12-20 11:59:53.730026805 +0000
+@@ -0,0 +1,44 @@
++package com.baranac.checks;
++
++/** Deterministic gate for movement while an item is being used (eating, drawing a bow, blocking). */
++final class NoSlowPolicy {
++    private static final int MIN_USING_TICKS = 5;
++    private static final double RELATIVE_TOLERANCE = 1.25D;
++    private static final double ABSOLUTE_SLACK = 0.012D;
++    private static final double MAX_CARRIED_MOMENTUM = 0.40D;
++    private static final int MAX_SETTLING_TICKS = 40;
++
++    private NoSlowPolicy() {}
++
++    /**
++     * Steady-state horizontal displacement per tick for a constant acceleration and drag:
++     * v = a / (1 - drag). The acceleration passed in must already include the 0.2 item-use factor.
++     */
++    static double steadyDisplacement(double acceleration, double drag) {
++        double safeDrag = Math.max(0.10D, Math.min(0.995D, drag));
++        return Math.max(0.0D, acceleration) / (1.0D - safeDrag);
++    }
++
++    /**
++     * Ticks of item use needed before pre-existing momentum has decayed below the slowed steady
++     * state. Slippery surfaces keep momentum much longer (ice drag ~0.89 vs 0.55 on stone).
++     */
++    static int settlingTicks(double steadyDistance, double drag) {
++        double safeDrag = Math.max(0.10D, Math.min(0.995D, drag));
++        double target = Math.max(0.01D, steadyDistance);
++        int ticks = (int) Math.ceil(Math.log(target / MAX_CARRIED_MOMENTUM) / Math.log(safeDrag));
++        return Math.max(MIN_USING_TICKS, Math.min(MAX_SETTLING_TICKS, ticks));
++    }
++
++    static boolean outlier(boolean usingItem, int usingTicks, double observedDistance,
++                           double steadyDistance, double drag, int elapsedTicks,
++                           double networkAllowance, double surfaceAllowanceMultiplier,
++                           boolean graceActive) {
++        if (!usingItem || graceActive || usingTicks < settlingTicks(steadyDistance, drag)) return false;
++        // observedDistance spans elapsedTicks client ticks; the steady state is per tick.
++        double ticks = Math.max(1, elapsedTicks);
++        double limit = steadyDistance * ticks * RELATIVE_TOLERANCE * Math.max(1.0D, surfaceAllowanceMultiplier)
++                + Math.max(0.0D, networkAllowance) + ABSOLUTE_SLACK;
++        return observedDistance > limit;
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/NoWebEvidencePolicy.java fixed/src/main/java/com/baranac/checks/NoWebEvidencePolicy.java
+--- orig/src/main/java/com/baranac/checks/NoWebEvidencePolicy.java	2026-12-13 20:50:23.687635341 +0000
++++ fixed/src/main/java/com/baranac/checks/NoWebEvidencePolicy.java	2026-12-14 11:29:45.161784723 +0000
+@@ -4,6 +4,18 @@
+ final class NoWebEvidencePolicy {
+     private NoWebEvidencePolicy() {}
+ 
++    /**
++     * Vertical cobweb slowdown (vanilla multiplies vertical motion by 0.05). Only a clean
++     * one-tick sample taken after several consecutive ticks inside the web is judged, so the
++     * entry fall and multi-tick packet gaps are never read as evidence.
++     */
++    static boolean verticalViolation(boolean insideWebNow, boolean insideWebBefore, int webTicks,
++                                     int elapsedTicks, double verticalDelta, boolean impulseGrace) {
++        if (!insideWebNow || !insideWebBefore || impulseGrace) return false;
++        if (elapsedTicks != 1 || webTicks < 3) return false;
++        return Math.abs(verticalDelta) > 0.12D;
++    }
++
+     static boolean shouldFlag(boolean extremeCobwebTraversal,
+                               boolean currentInsideCobweb,
+                               boolean previousInsideCobweb,
+diff -ruN orig/src/main/java/com/baranac/checks/PacketCritPolicy.java fixed/src/main/java/com/baranac/checks/PacketCritPolicy.java
+--- orig/src/main/java/com/baranac/checks/PacketCritPolicy.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/PacketCritPolicy.java	2026-12-20 12:02:33.294813285 +0000
+@@ -0,0 +1,146 @@
++package com.baranac.checks;
++
++import java.util.List;
++
++/**
++ * Detects the packet signature used by "packet criticals" and mace fall-distance spoofing.
++ *
++ * A vanilla client sends at most one movement packet per client tick (~50 ms apart) and a
++ * stationary player sends none. Criticals hacks instead fire several position packets back to
++ * back from the exact same X/Z with tiny vertical offsets (or a large up-then-down swing) right
++ * before the attack, to fake fall distance without actually jumping.
++ */
++final class PacketCritPolicy {
++    /** Packets closer together than this cannot come from separate vanilla client ticks. */
++    static final long BURST_GAP_NANOS = 15_000_000L;
++    private static final double SAME_XZ = 1.0E-5D;
++    private static final double MICRO_MIN = 0.003D;
++    private static final double MICRO_MAX = 0.20D;
++    private static final double SWING_MIN = 0.90D;
++    static final double TELEPORT_BURST_DISTANCE = 1.5D;
++    static final long BLINK_GAP_NANOS = 3_000_000L;
++    static final int BLINK_MIN_PACKETS = 6;
++    static final double BLINK_MIN_PATH = 1.2D;
++
++    enum Kind { NONE, MICRO_HOP, HEIGHT_SPOOF }
++
++    record Move(double x, double y, double z, boolean onGround, long nanos) {}
++
++    private PacketCritPolicy() {}
++
++    /**
++     * @param moves      chronological position packets, newest last
++     * @param nearGround true when solid support exists right below the burst's lowest point
++     */
++    static Kind analyze(List<Move> moves, boolean nearGround) {
++        if (moves == null || moves.size() < 2) return Kind.NONE;
++
++        Kind best = Kind.NONE;
++        int index = 0;
++        while (index < moves.size()) {
++            // Isolate one burst: consecutive packets, same X/Z, tiny time gaps.
++            int start = index;
++            int end = index;
++            while (end + 1 < moves.size() && sameBurst(moves.get(end), moves.get(end + 1))) end++;
++            index = end + 1;
++            if (end - start + 1 < 2) continue;
++
++            Kind kind = classifyBurst(moves, start, end, nearGround);
++            if (kind == Kind.HEIGHT_SPOOF) return kind;
++            if (kind != Kind.NONE) best = kind;
++        }
++        return best;
++    }
++
++    private static Kind classifyBurst(List<Move> moves, int start, int end, boolean nearGround) {
++        int size = end - start + 1;
++        double minY = Double.MAX_VALUE;
++        double maxY = -Double.MAX_VALUE;
++        double largestRise = 0.0D;
++        double largestFallAfterRise = 0.0D;
++        double risePending = 0.0D;
++        for (int i = start; i <= end; i++) {
++            double y = moves.get(i).y();
++            minY = Math.min(minY, y);
++            maxY = Math.max(maxY, y);
++            if (i > start) {
++                double dy = y - moves.get(i - 1).y();
++                if (dy > 0.0D) {
++                    risePending = Math.max(risePending, dy);
++                    largestRise = Math.max(largestRise, dy);
++                } else if (dy < 0.0D && risePending >= SWING_MIN) {
++                    largestFallAfterRise = Math.max(largestFallAfterRise, -dy);
++                }
++            }
++        }
++
++        // Large up-then-down swing in one burst: no vanilla motion rises 0.9+ and drops again.
++        if (largestRise >= SWING_MIN && largestFallAfterRise >= SWING_MIN * 0.9D) {
++            return Kind.HEIGHT_SPOOF;
++        }
++
++        double span = maxY - minY;
++        if (size >= 3 && span >= MICRO_MIN && span <= MICRO_MAX && nearGround) {
++            return Kind.MICRO_HOP;
++        }
++        return Kind.NONE;
++    }
++
++    /**
++     * "Teleport aura": consecutive position packets that arrive within one network burst yet sit
++     * more than a sprinting player could cover in a whole tick apart (vanilla is ~0.3 per packet,
++     * the server itself only rejects ~10 blocks per packet).
++     */
++    static boolean teleportBurst(List<Move> moves) {
++        if (moves == null) return false;
++        for (int i = 1; i < moves.size(); i++) {
++            Move earlier = moves.get(i - 1);
++            Move later = moves.get(i);
++            long gap = later.nanos() - earlier.nanos();
++            if (gap < 0L || gap > BURST_GAP_NANOS) continue;
++            double dx = later.x() - earlier.x();
++            double dz = later.z() - earlier.z();
++            if (Math.sqrt(dx * dx + dz * dz) >= TELEPORT_BURST_DISTANCE) return true;
++        }
++        return false;
++    }
++
++    /**
++     * "Blink / fake lag" release: many position packets delivered in one network burst (gaps of a
++     * few milliseconds) that together describe ordinary walking. A single hiccup can look like
++     * this, so the caller only treats it as supporting evidence next to an attack.
++     */
++    static boolean blinkRelease(List<Move> moves) {
++        if (moves == null || moves.size() < BLINK_MIN_PACKETS) return false;
++        int run = 1;
++        double path = 0.0D;
++        double maxStep = 0.0D;
++        for (int i = 1; i < moves.size(); i++) {
++            Move earlier = moves.get(i - 1);
++            Move later = moves.get(i);
++            long gap = later.nanos() - earlier.nanos();
++            double dx = later.x() - earlier.x();
++            double dz = later.z() - earlier.z();
++            double step = Math.sqrt(dx * dx + dz * dz);
++            if (gap >= 0L && gap <= BLINK_GAP_NANOS && step <= TELEPORT_BURST_DISTANCE) {
++                run++;
++                path += step;
++                maxStep = Math.max(maxStep, step);
++                if (run >= BLINK_MIN_PACKETS && path >= BLINK_MIN_PATH) return true;
++            } else {
++                run = 1;
++                path = 0.0D;
++                maxStep = 0.0D;
++            }
++        }
++        return false;
++    }
++
++    private static boolean sameBurst(Move earlier, Move later) {
++        double dx = later.x() - earlier.x();
++        double dz = later.z() - earlier.z();
++        return Math.abs(dx) <= SAME_XZ && Math.abs(dz) <= SAME_XZ
++                && later.nanos() - earlier.nanos() <= BURST_GAP_NANOS
++                && later.nanos() >= earlier.nanos();
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/PlayerViolationService.java fixed/src/main/java/com/baranac/checks/PlayerViolationService.java
+--- orig/src/main/java/com/baranac/checks/PlayerViolationService.java	2026-12-13 20:50:23.687642686 +0000
++++ fixed/src/main/java/com/baranac/checks/PlayerViolationService.java	2026-12-16 19:42:39.475720255 +0000
+@@ -9,7 +9,6 @@
+ import net.fabricmc.loader.api.FabricLoader;
+ 
+ import java.io.IOException;
+-import java.io.OutputStream;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.nio.file.StandardOpenOption;
+@@ -20,6 +19,10 @@
+ import java.util.Properties;
+ import java.util.UUID;
+ import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.Map;
+ 
+ public final class PlayerViolationService {
+@@ -32,6 +35,20 @@
+     private static volatile MinecraftServer server;
+     private static volatile String lastPlayerName = "";
+ 
++    // Disk I/O must never run on the server tick thread; one writer keeps log order stable.
++    private static final ExecutorService IO = Executors.newSingleThreadExecutor(runnable -> {
++        Thread thread = new Thread(runnable, "BaranAC-IO");
++        thread.setDaemon(true);
++        return thread;
++    });
++    private static final AtomicBoolean SAVE_PENDING = new AtomicBoolean();
++    private static final java.util.concurrent.ScheduledExecutorService DELAYED =
++            Executors.newSingleThreadScheduledExecutor(runnable -> {
++                Thread thread = new Thread(runnable, "BaranAC-DelayedPunish");
++                thread.setDaemon(true);
++                return thread;
++            });
++
+     private PlayerViolationService() {}
+ 
+     public static synchronized void load() throws IOException {
+@@ -48,6 +65,42 @@
+ 
+     public static void clearServer(MinecraftServer stoppingServer) {
+         if (server == stoppingServer) server = null;
++        flush();
++    }
++
++    /**
++     * Adaptive clients (e.g. aura modules that "learn on flag/kick/miss") correlate their own
++     * behaviour with the moment they are punished. A random delay between the threshold being
++     * reached and the ban breaks that feedback loop.
++     */
++    private static void scheduleAutoBan(MinecraftServer banServer, String username) {
++        if (banServer == null) return;
++        int min = BaranConfig.autoBanMinDelaySeconds();
++        int max = BaranConfig.autoBanMaxDelaySeconds();
++        long delayMillis = max <= 0 ? 0L
++                : java.util.concurrent.ThreadLocalRandom.current().nextLong(min * 1000L, max * 1000L + 1L);
++        Runnable ban = () -> banServer.execute(() -> BanService.ban(banServer, username,
++                "BaranAC configured violation threshold reached"));
++        if (delayMillis <= 0L) {
++            ban.run();
++        } else {
++            DELAYED.schedule(ban, delayMillis, TimeUnit.MILLISECONDS);
++        }
++    }
++
++    /** Drops per-player runtime state when a player disconnects (counters stay persisted). */
++    public static void clearPlayer(UUID id) {
++        ALERT_TIMES.remove(id.toString());
++        autoBanned.remove(id);
++    }
++
++    /** Waits (bounded) until queued log/counter writes have reached the disk. */
++    public static void flush() {
++        try {
++            IO.submit(PlayerViolationService::writeSnapshot).get(3, TimeUnit.SECONDS);
++        } catch (Exception ignored) {
++            // Shutdown must not hang on a slow disk.
++        }
+     }
+ 
+     /** Forward actual GrimAC flags to the server thread before touching Minecraft state. */
+@@ -96,7 +149,10 @@
+                 && evidence != null
+                 && (evidence.contains("Physics_NoWeb")
+                 || evidence.contains("Physics_Speed")
+-                || evidence.contains("Physics_Spider"));
++                || evidence.contains("Physics_Spider")
++                || evidence.contains("Physics_NoSlow")
++                || evidence.contains("Physics_Fly")
++                || evidence.contains("Physics_Jesus"));
+         long effectiveCooldown = urgentMovement
+                 ? 300L : BaranConfig.alertCooldownMillis();
+         if (now - previous >= effectiveCooldown) {
+@@ -131,8 +187,7 @@
+ 
+         if (BaranConfig.isAutoBanEnabled() && total(id) >= BaranConfig.autoBanViolations()
+                 && autoBanned.putIfAbsent(id, Boolean.TRUE) == null) {
+-            BanService.ban(player.getServer(), player.getGameProfile().getName(),
+-                    "BaranAC configured violation threshold reached");
++            scheduleAutoBan(player.getServer(), player.getGameProfile().getName());
+         }
+     }
+ 
+@@ -211,20 +266,44 @@
+         return value == null ? "" : value.replace((char) 10, ' ').replace((char) 13, ' ').replace('|', '/');
+     }
+ 
+-    private static synchronized void save() {
++    /** Coalesces bursts of flags into one background write of the counter file. */
++    private static void save() {
++        if (SAVE_PENDING.compareAndSet(false, true)) {
++            IO.execute(PlayerViolationService::writeSnapshot);
++        }
++    }
++
++    private static void writeSnapshot() {
++        SAVE_PENDING.set(false);
++        byte[] snapshot;
++        synchronized (PlayerViolationService.class) {
++            try (java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream()) {
++                DATA.store(buffer, "BaranAC staff review counters. Counts are signals, not proof.");
++                snapshot = buffer.toByteArray();
++            } catch (IOException ignored) {
++                return;
++            }
++        }
+         try {
+             Files.createDirectories(DIRECTORY);
+-            try (OutputStream out = Files.newOutputStream(DATA_FILE)) {
+-                DATA.store(out, "BaranAC staff review counters. Counts are signals, not proof.");
++            Path temporary = DATA_FILE.resolveSibling(DATA_FILE.getFileName() + ".tmp");
++            Files.write(temporary, snapshot);
++            try {
++                Files.move(temporary, DATA_FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
++                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
++            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
++                Files.move(temporary, DATA_FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+             }
+         } catch (IOException ignored) {}
+     }
+ 
+     private static void appendLog(String line) {
+-        try {
+-            Files.createDirectories(DIRECTORY);
+-            Files.writeString(LOG_FILE, line + System.lineSeparator(),
+-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+-        } catch (IOException ignored) {}
++        IO.execute(() -> {
++            try {
++                Files.createDirectories(DIRECTORY);
++                Files.writeString(LOG_FILE, line + System.lineSeparator(),
++                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
++            } catch (IOException ignored) {}
++        });
+     }
+ }
+diff -ruN orig/src/main/java/com/baranac/checks/RotationSnapPolicy.java fixed/src/main/java/com/baranac/checks/RotationSnapPolicy.java
+--- orig/src/main/java/com/baranac/checks/RotationSnapPolicy.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/RotationSnapPolicy.java	2026-12-16 19:40:48.348957199 +0000
+@@ -0,0 +1,38 @@
++package com.baranac.checks;
++
++/**
++ * "Snap" aura rotation: the view jumps onto the target for the attack tick and is put back
++ * almost exactly where it was one to three ticks later. A human tracks a target (and stays on
++ * it) or flicks and keeps going; returning to the pre-attack rotation is the machine pattern.
++ */
++final class RotationSnapPolicy {
++    static final double MIN_SNAP_DEGREES = 35.0D;
++    static final double MAX_RETURN_RATIO = 0.30D;
++
++    private RotationSnapPolicy() {}
++
++    /** Angle between two view directions in degrees. */
++    static double angleBetween(float yawA, float pitchA, float yawB, float pitchB) {
++        double[] a = direction(yawA, pitchA);
++        double[] b = direction(yawB, pitchB);
++        double dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
++        dot = Math.max(-1.0D, Math.min(1.0D, dot));
++        return Math.toDegrees(Math.acos(dot));
++    }
++
++    /**
++     * @param snapDegrees        angle moved from the pre-attack rotation onto the attack rotation
++     * @param returnResidualDeg  smallest angle between a later rotation and the pre-attack one
++     */
++    static boolean snapAndReturn(double snapDegrees, double returnResidualDeg) {
++        return snapDegrees >= MIN_SNAP_DEGREES
++                && returnResidualDeg <= snapDegrees * MAX_RETURN_RATIO;
++    }
++
++    private static double[] direction(float yaw, float pitch) {
++        double yawRad = Math.toRadians(yaw);
++        double pitchRad = Math.toRadians(pitch);
++        double cosPitch = Math.cos(pitchRad);
++        return new double[]{-Math.sin(yawRad) * cosPitch, -Math.sin(pitchRad), Math.cos(yawRad) * cosPitch};
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/SpeedEnvelopeCheck.java fixed/src/main/java/com/baranac/checks/SpeedEnvelopeCheck.java
+--- orig/src/main/java/com/baranac/checks/SpeedEnvelopeCheck.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/SpeedEnvelopeCheck.java	2026-12-18 12:07:53.922461520 +0000
+@@ -0,0 +1,138 @@
++package com.baranac.checks;
++
++import com.baranac.config.BaranConfig;
++import net.minecraft.entity.effect.StatusEffects;
++import net.minecraft.item.ItemStack;
++import net.minecraft.item.Items;
++import net.minecraft.server.network.ServerPlayerEntity;
++import net.minecraft.server.world.ServerWorld;
++import net.minecraft.util.math.Vec3d;
++
++import java.util.Locale;
++import java.util.Map;
++import java.util.UUID;
++import java.util.concurrent.ConcurrentHashMap;
++
++/**
++ * Absolute speed ceilings for the media the friction predictor does not simulate: swimming
++ * (WaterSpeed modules) and elytra flight (firework / glide exploits). The limits are far above
++ * vanilla so only blatant speed is reported, and the player is returned to the last in-envelope
++ * position.
++ */
++public final class SpeedEnvelopeCheck {
++    private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
++    private static final int ELYTRA_SAMPLES_REQUIRED = 4;
++    private static final int WATER_SAMPLES_REQUIRED = 6;
++    private static final long REPORT_COOLDOWN_NANOS = 2_000_000_000L;
++
++    private SpeedEnvelopeCheck() {}
++
++    public static void tick(ServerWorld world, ServerPlayerEntity player) {
++        if (!BaranConfig.isEnabled() || !eligible(player)) {
++            State stale = STATES.get(player.getUuid());
++            if (stale != null) synchronized (stale) { stale.reset(); }
++            return;
++        }
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        long tick = world.getTime();
++        Vec3d position = player.getPos();
++        String source = null;
++        String evidence = null;
++        Vec3d setbackTarget = null;
++        synchronized (state) {
++            boolean valid = state.lastPosition != null && state.lastWorld == world
++                    && tick - state.lastTick == 1L;
++            double dx = valid ? position.x - state.lastPosition.x : 0.0D;
++            double dz = valid ? position.z - state.lastPosition.z : 0.0D;
++            double horizontal = Math.sqrt(dx * dx + dz * dz);
++            Vec3d previous = state.lastPosition;
++            state.lastPosition = position;
++            state.lastWorld = world;
++            state.lastTick = tick;
++            if (!valid) {
++                state.elytraSamples = 0;
++                state.waterSamples = 0;
++                state.lastInEnvelope = position;
++                return;
++            }
++
++            boolean elytraExcess = BaranConfig.isElytraSpeedCheckEnabled() && player.isGliding()
++                    && SpeedEnvelopePolicy.elytraExcess(horizontal);
++            state.elytraSamples = elytraExcess
++                    ? Math.min(16, state.elytraSamples + 1) : Math.max(0, state.elytraSamples - 1);
++
++            boolean swimming = player.isTouchingWater() && !player.isGliding() && !player.hasVehicle()
++                    && player.hurtTime == 0 && !holdsTrident(player);
++            boolean waterExcess = BaranConfig.isWaterSpeedCheckEnabled() && swimming
++                    && SpeedEnvelopePolicy.waterExcess(horizontal,
++                    player.hasStatusEffect(StatusEffects.DOLPHINS_GRACE));
++            state.waterSamples = waterExcess
++                    ? Math.min(16, state.waterSamples + 1) : Math.max(0, state.waterSamples - 1);
++
++            if (!elytraExcess && !waterExcess) state.lastInEnvelope = position;
++
++            long now = System.nanoTime();
++            if (state.elytraSamples >= ELYTRA_SAMPLES_REQUIRED
++                    && now - state.lastReport >= REPORT_COOLDOWN_NANOS) {
++                state.lastReport = now;
++                source = "Physics_ElytraSpeed";
++                evidence = String.format(Locale.ROOT,
++                        "gliding faster than the elytra envelope; horizontal=%.2f blocks/tick; samples=%d",
++                        horizontal, state.elytraSamples);
++                setbackTarget = state.lastInEnvelope != null ? state.lastInEnvelope : previous;
++                state.elytraSamples = 0;
++            } else if (state.waterSamples >= WATER_SAMPLES_REQUIRED
++                    && now - state.lastReport >= REPORT_COOLDOWN_NANOS) {
++                state.lastReport = now;
++                source = "Physics_WaterSpeed";
++                evidence = String.format(Locale.ROOT,
++                        "swimming faster than the water envelope; horizontal=%.2f blocks/tick; samples=%d",
++                        horizontal, state.waterSamples);
++                setbackTarget = state.lastInEnvelope != null ? state.lastInEnvelope : previous;
++                state.waterSamples = 0;
++            }
++        }
++        if (source != null) {
++            boolean setback = BaranConfig.isMovementSetbackEnabled() && setbackTarget != null
++                    && setbackTarget.squaredDistanceTo(position) <= 12.0D * 12.0D;
++            if (setback) {
++                UnifiedDetectionEngine.setbackPlayer(player, setbackTarget);
++                synchronized (state) { state.reset(); }
++            }
++            UnifiedDetectionEngine.submit(player, source, evidence + (setback ? "; setback=applied" : ""));
++        }
++    }
++
++    public static void clear(UUID id) {
++        STATES.remove(id);
++    }
++
++    private static boolean eligible(ServerPlayerEntity player) {
++        return player != null && player.isAlive() && !player.isCreative() && !player.isSpectator()
++                && !player.getAbilities().allowFlying && !player.isSleeping();
++    }
++
++    private static boolean holdsTrident(ServerPlayerEntity player) {
++        ItemStack main = player.getMainHandStack();
++        ItemStack off = player.getOffHandStack();
++        return main.isOf(Items.TRIDENT) || off.isOf(Items.TRIDENT);
++    }
++
++    private static final class State {
++        private Vec3d lastPosition;
++        private Vec3d lastInEnvelope;
++        private ServerWorld lastWorld;
++        private long lastTick;
++        private int elytraSamples;
++        private int waterSamples;
++        private long lastReport;
++
++        private void reset() {
++            lastPosition = null;
++            lastInEnvelope = null;
++            lastWorld = null;
++            elytraSamples = 0;
++            waterSamples = 0;
++        }
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/SpeedEnvelopePolicy.java fixed/src/main/java/com/baranac/checks/SpeedEnvelopePolicy.java
+--- orig/src/main/java/com/baranac/checks/SpeedEnvelopePolicy.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/SpeedEnvelopePolicy.java	2026-12-18 12:06:37.856457620 +0000
+@@ -0,0 +1,18 @@
++package com.baranac.checks;
++
++/** Generous absolute per-tick speed ceilings for media the friction model does not simulate. */
++final class SpeedEnvelopePolicy {
++    static final double ELYTRA_LIMIT = 6.0D;
++    static final double WATER_LIMIT = 0.75D;
++    static final double WATER_LIMIT_DOLPHINS_GRACE = 1.10D;
++
++    private SpeedEnvelopePolicy() {}
++
++    static boolean elytraExcess(double horizontalPerTick) {
++        return horizontalPerTick > ELYTRA_LIMIT;
++    }
++
++    static boolean waterExcess(double horizontalPerTick, boolean dolphinsGrace) {
++        return horizontalPerTick > (dolphinsGrace ? WATER_LIMIT_DOLPHINS_GRACE : WATER_LIMIT);
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/TimerEvidencePolicy.java fixed/src/main/java/com/baranac/checks/TimerEvidencePolicy.java
+--- orig/src/main/java/com/baranac/checks/TimerEvidencePolicy.java	2026-12-13 20:50:23.687653491 +0000
++++ fixed/src/main/java/com/baranac/checks/TimerEvidencePolicy.java	2026-12-13 20:50:47.111653252 +0000
+@@ -5,7 +5,7 @@
+ 
+ /** Conservative sustained movement-packet-rate evidence; short bursts are ignored. */
+ final class TimerEvidencePolicy {
+-    private static final int MIN_PACKETS = 36;
++    static final int MIN_PACKETS = 36;
+     private static final double MAX_MEAN_INTERVAL_MILLIS = 43.5D;
+     private static final double MAX_INTERVAL_CV = 0.30D;
+ 
+diff -ruN orig/src/main/java/com/baranac/checks/UnifiedDetectionEngine.java fixed/src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
+--- orig/src/main/java/com/baranac/checks/UnifiedDetectionEngine.java	2026-12-13 20:50:23.687660614 +0000
++++ fixed/src/main/java/com/baranac/checks/UnifiedDetectionEngine.java	2026-12-20 17:55:49.505084531 +0000
+@@ -5,7 +5,10 @@
+ import net.minecraft.block.BlockState;
+ import net.minecraft.block.Blocks;
+ import net.minecraft.entity.Entity;
++import net.minecraft.entity.effect.StatusEffectInstance;
+ import net.minecraft.entity.effect.StatusEffects;
++import net.minecraft.item.ItemStack;
++import net.minecraft.item.Items;
+ import net.minecraft.server.network.ServerPlayerEntity;
+ import net.minecraft.server.world.ServerWorld;
+ import net.minecraft.util.math.BlockPos;
+@@ -48,6 +51,8 @@
+     private static final long DOMAIN_COOLDOWN_NANOS = 5_000_000_000L;
+     private static final long MOVEMENT_FLAG_COOLDOWN_NANOS = 1_200_000_000L;
+     private static final boolean PACKET_PREDICTION_OWNS_SPEED_SPIDER_NOWEB = true;
++    private static final double MAX_SETBACK_DISTANCE_SQUARED = 12.0D * 12.0D;
++    private static final double STEP_LIMIT = 0.80D;
+ 
+     private static final double GRAVITY = 0.08D;
+     private static final double AIR_DRAG = 0.98D;
+@@ -186,6 +191,7 @@
+                 state.movementPacketTimes.removeFirst();
+             }
+ 
++            if (state.movementPacketTimes.size() < TimerEvidencePolicy.MIN_PACKETS) return;
+             long[] times = state.movementPacketTimes.stream()
+                     .mapToLong(Long::longValue).toArray();
+             TimerEvidencePolicy.Result result = TimerEvidencePolicy.evaluate(times);
+@@ -209,7 +215,7 @@
+     }
+ 
+     public static String status() {
+-        return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; nativeMovement=PacketPredictor(Speed/Spider/NoWeb); setback="
++        return "active; providers=GrimAC+movement+combat+interaction+mining+timer+phase; nativeMovement=PacketPredictor(Speed/NoSlow/Spider/NoWeb)+TickSampler(Fly/Jesus/NoFall); setback="
+                 + (BaranConfig.isMovementSetbackEnabled() ? "on" : "off")
+                 + "; domains=movement/combat/interaction/protocol/world; mode=multi-signal-review";
+     }
+@@ -228,6 +234,11 @@
+     private static void onWorldTick(ServerWorld world) {
+         for (ServerPlayerEntity player : world.getPlayers()) {
+             sampleMovement(world, player);
++            CombatBypassCheck.tick(world, player);
++            VelocityResponseCheck.tick(world, player);
++            SpeedEnvelopeCheck.tick(world, player);
++            VehicleMovementCheck.tick(world, player);
++            LatencyIntegrityCheck.tick(world, player);
+         }
+     }
+ 
+@@ -247,6 +258,12 @@
+         boolean speedReport = false;
+         boolean noWebReport = false;
+         boolean phaseReport = false;
++        boolean jesusReport = false;
++        boolean stepReport = false;
++        String stepEvidence = "";
++        boolean ghostReport = false;
++        String jesusEvidence = "";
++        String ghostEvidence = "";
+         String flyEvidence = "";
+         String wallEvidence = "";
+         String speedEvidence = "";
+@@ -256,6 +273,7 @@
+ 
+         synchronized (state) {
+             if (state.lastPosition == null || state.lastWorld != world) {
++                CombatBypassCheck.noteServerReset(player, world.getTime());
+                 state.resetMotion(position, world);
+                 return;
+             }
+@@ -267,6 +285,7 @@
+ 
+             // Teleports, world changes and large server corrections are not movement evidence.
+             if (displacementSquared > 16.0D) {
++                CombatBypassCheck.noteServerReset(player, world.getTime());
+                 state.resetMotion(position, world);
+                 return;
+             }
+@@ -277,8 +296,14 @@
+ 
+             double horizontalDistance = Math.hypot(dx, dz);
+             boolean onGround = player.isOnGround();
+-            state.airTicks = onGround ? 0 : Math.min(1200, state.airTicks + 1);
+-            state.groundedTicks = onGround ? Math.min(1200, state.groundedTicks + 1) : 0;
++            // The onGround flag is client-reported. A flyer that always claims "on ground" would
++            // never accumulate airborne ticks, so verify with the server's own collision data.
++            Box supportProbe = player.getBoundingBox().offset(0.0D, -0.0626D, 0.0D);
++            boolean supportedBelow = !world.isBlockSpaceEmpty(player, supportProbe)
++                    || !world.getOtherEntities(player, supportProbe).isEmpty();
++            boolean airborne = !onGround || !supportedBelow;
++            state.airTicks = airborne ? Math.min(1200, state.airTicks + 1) : 0;
++            state.groundedTicks = airborne ? 0 : Math.min(1200, state.groundedTicks + 1);
+ 
+             BlockPos supportPos = BlockPos.ofFloored(player.getX(), player.getY() - 0.05D, player.getZ());
+             BlockState supportState = world.getBlockState(supportPos);
+@@ -324,30 +349,123 @@
+             }
+ 
+             // Model B: gravity/drag residual and geometric side-wall contact.
+-            double predictedVertical = (state.lastVerticalDelta - GRAVITY) * AIR_DRAG;
++            double predictedVertical = VerticalMovementPolicy.predictedDelta(state.lastVerticalDelta);
+             double gravityError = Math.abs(dy - predictedVertical);
+             boolean inWater = player.isSwimming() || player.isTouchingWater();
+-            boolean unsupportedHover = !inWater && state.airTicks >= 5
+-                    && dy >= -0.02D && dy <= 0.025D
+-                    && gravityError >= 0.065D;
+-            boolean unsupportedAscent = !inWater && state.airTicks >= 5
+-                    && dy > 0.08D && state.lastVerticalDelta > 0.08D
+-                    && gravityError >= 0.065D;
+-            boolean verticalOutlier = unsupportedHover || unsupportedAscent;
++            // Lava, cobweb, powder snow, bubble columns, berry bushes, honey and scaffolding
++            // replace vanilla gravity/drag; the free-fall residual is meaningless there.
++            boolean inSpecialMedium = player.isInLava()
++                    || occupiesSpecialMedium(world, player.getBoundingBox());
++            boolean onBouncy = touchesBouncySurface(world, player.getBoundingBox());
++            boolean heldImpulseItem = holdsImpulseItem(player);
++            if (inWater || inSpecialMedium) state.graceTicks = Math.max(state.graceTicks, 12);
++            if (onBouncy) state.graceTicks = Math.max(state.graceTicks, 40);
++            if (heldImpulseItem) state.graceTicks = Math.max(state.graceTicks, 40);
++            if (player.hurtTime > 0) state.graceTicks = Math.max(state.graceTicks, 8);
++            boolean verticalExempt = state.graceTicks > 0;
++            state.graceTicks = Math.max(0, state.graceTicks - 1);
++
++            StatusEffectInstance jumpBoost = player.getStatusEffect(StatusEffects.JUMP_BOOST);
++            int jumpBoostAmplifier = jumpBoost == null ? -1 : jumpBoost.getAmplifier();
++            boolean flyEnabled = BaranConfig.isFlyCheckEnabled() && !verticalExempt;
++            boolean unsupportedHover = flyEnabled
++                    && VerticalMovementPolicy.hover(state.airTicks, dy, state.lastVerticalDelta);
++            boolean unsupportedAscent = flyEnabled
++                    && VerticalMovementPolicy.ascent(state.airTicks, dy, state.lastVerticalDelta);
++            boolean slowFall = flyEnabled
++                    && VerticalMovementPolicy.slowFall(state.airTicks, dy, state.lastVerticalDelta);
++            boolean launch = flyEnabled
++                    && VerticalMovementPolicy.launch(state.lastGrounded, airborne, dy, jumpBoostAmplifier);
++            boolean airJump = flyEnabled
++                    && VerticalMovementPolicy.airJump(state.lastClaimedGround, state.lastSupportedBelow, dy);
++            boolean verticalOutlier = unsupportedHover || unsupportedAscent || slowFall || launch || airJump;
+ 
+             state.flySamples = verticalOutlier
+-                    ? Math.min(32, state.flySamples + 1)
++                    ? Math.min(32, state.flySamples + (launch || airJump ? 3 : 1))
+                     : Math.max(0, state.flySamples - 1);
+             if (state.flySamples >= REQUIRED_FLY_SAMPLES
+                     && now - state.lastFlyReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
+                 state.lastFlyReport = now;
+                 flyReport = true;
+                 flyEvidence = String.format(Locale.ROOT,
+-                        "vertical-model residual=%.3f; dy=%.3f; predicted=%.3f; air-ticks=%d; samples=%d",
++                        "vertical-model kind=%s; residual=%.3f; dy=%.3f; predicted=%.3f; air-ticks=%d; samples=%d",
++                        launch ? "launch" : airJump ? "air-jump" : slowFall ? "slow-fall"
++                                : unsupportedAscent ? "ascent" : "hover",
+                         gravityError, dy, predictedVertical, state.airTicks, state.flySamples);
+                 state.flySamples = 0;
+             }
+ 
++            // Water-surface walking (Jesus): a water block below, nothing solid, flat and moving.
++            boolean waterBelow = world.getBlockState(BlockPos.ofFloored(
++                    player.getX(), player.getY() - 0.2D, player.getZ())).isOf(Blocks.WATER);
++            boolean jesusStep = BaranConfig.isJesusCheckEnabled() && state.graceTicks == 0
++                    && VerticalMovementPolicy.waterSurfaceWalk(waterBelow, inWater,
++                    supportedBelow, horizontalDistance, dy);
++            state.jesusSamples = jesusStep
++                    ? Math.min(32, state.jesusSamples + 1)
++                    : Math.max(0, state.jesusSamples - 2);
++            if (state.jesusSamples >= 8
++                    && now - state.lastJesusReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
++                state.lastJesusReport = now;
++                jesusReport = true;
++                jesusEvidence = String.format(Locale.ROOT,
++                        "walking on the water surface; horizontal=%.3f; dy=%.3f; samples=%d",
++                        horizontalDistance, dy, state.jesusSamples);
++                state.jesusSamples = 0;
++            }
++
++            // Step: grounded -> grounded with a rise far above the vanilla 0.6 step height.
++            boolean blockSupported = !world.isBlockSpaceEmpty(player, supportProbe);
++            boolean stepEvent = BaranConfig.isStepCheckEnabled() && !verticalExempt
++                    && state.lastGrounded && onGround && blockSupported
++                    && dy > STEP_LIMIT && dy < 3.0D && dx * dx + dz * dz < 4.0D;
++            long worldTick = world.getTime();
++            if (stepEvent) {
++                if (worldTick - state.lastStepTick > 100L) state.stepEvents = 0;
++                state.stepEvents++;
++                state.lastStepTick = worldTick;
++            }
++            if (state.stepEvents >= 3 && now - state.lastStepReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
++                state.lastStepReport = now;
++                stepReport = true;
++                stepEvidence = String.format(Locale.ROOT,
++                        "grounded rise above vanilla step height; dy=%.3f; events=%d", dy, state.stepEvents);
++                state.stepEvents = 0;
++            }
++
++            // Ghost ground: onGround claimed while no block or entity supports the player.
++            boolean ghostStep = BaranConfig.isGroundSpoofCheckEnabled() && !verticalExempt && !inWater
++                    && VerticalMovementPolicy.ghostGround(onGround, supportedBelow);
++            state.ghostSamples = ghostStep ? Math.min(32, state.ghostSamples + 1) : 0;
++            if (state.ghostSamples >= 6
++                    && now - state.lastGhostReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
++                state.lastGhostReport = now;
++                ghostReport = true;
++                ghostEvidence = String.format(Locale.ROOT,
++                        "onGround claimed without support for %d ticks; dy=%.3f; horizontal=%.3f",
++                        state.ghostSamples, dy, horizontalDistance);
++                state.ghostSamples = 0;
++            }
++
++            // NoFall: onGround claimed at the end of a fast fall although nothing supports the player,
++            // which makes the server reset fall distance. Needs two occurrences in ten seconds.
++            boolean fallSpoof = BaranConfig.isGroundSpoofCheckEnabled() && !verticalExempt && !inWater
++                    && onGround && !supportedBelow && state.lastVerticalDelta < -0.5D;
++            if (fallSpoof) {
++                if (worldTick - state.lastFallSpoofTick > 200L) state.fallSpoofEvents = 0;
++                state.fallSpoofEvents++;
++                state.lastFallSpoofTick = worldTick;
++            }
++            if (!ghostReport && state.fallSpoofEvents >= 2
++                    && now - state.lastGhostReport >= MOVEMENT_FLAG_COOLDOWN_NANOS) {
++                state.lastGhostReport = now;
++                ghostReport = true;
++                ghostEvidence = String.format(Locale.ROOT,
++                        "onGround claimed at the end of a fast fall without support; events=%d; previous-dy=%.2f",
++                        state.fallSpoofEvents, state.lastVerticalDelta);
++                state.fallSpoofEvents = 0;
++            }
++
+             boolean wallContact = player.horizontalCollision || hasHorizontalWallContact(world, player);
+             boolean unsupportedWallAscent = !PACKET_PREDICTION_OWNS_SPEED_SPIDER_NOWEB && BaranConfig.isSpiderCheckEnabled()
+                     && MovementEvidencePolicy.unsupportedWallAscent(
+@@ -407,7 +525,7 @@
+             boolean pendingNoWebMovement = insideCobweb && state.webTicks >= 1
+                     && (horizontalDistance > 0.16D || Math.abs(dy) > 0.10D);
+             boolean suspiciousMovement = pendingSpeedExcess || unsupportedWallAscent
+-                    || pendingNoWebMovement || noWebOutlier || verticalOutlier;
++                    || pendingNoWebMovement || noWebOutlier || verticalOutlier || jesusStep;
+             if (!suspiciousMovement) {
+                 state.lastSafePosition = position;
+             }
+@@ -415,12 +533,21 @@
+             // A confirmed native movement check triggers a small, server-side
+             // setback. This is separate from auto-ban and is configurable.
+             if (BaranConfig.isMovementSetbackEnabled()
+-                    && (flyReport || speedReport || wallReport || noWebReport)) {
+-                setbackPosition = state.lastSafePosition != null ? state.lastSafePosition : state.lastPosition;
++                    && (flyReport || speedReport || wallReport || noWebReport || jesusReport || stepReport)) {
++                Vec3d safe = state.lastSafePosition;
++                // The safe position is frozen while a player swims or sits in a web; never
++                // rubber-band further than MAX_SETBACK_DISTANCE from where the player is now.
++                if (safe == null || safe.squaredDistanceTo(position) > MAX_SETBACK_DISTANCE_SQUARED) {
++                    safe = state.lastPosition;
++                }
++                setbackPosition = safe;
+                 state.resetMotion(setbackPosition, world);
+             } else {
+                 state.lastHorizontalSpeed = horizontalDistance;
+                 state.lastVerticalDelta = dy;
++                state.lastGrounded = onGround && supportedBelow;
++                state.lastClaimedGround = onGround;
++                state.lastSupportedBelow = supportedBelow;
+                 state.lastPosition = position;
+                 state.lastWorld = world;
+             }
+@@ -433,6 +560,9 @@
+         if (flyReport) submit(player, "Physics_Fly", flyEvidence + (setbackPosition == null ? "" : "; setback=applied"));
+         if (wallReport) submit(player, "Physics_Spider", wallEvidence + (setbackPosition == null ? "" : "; setback=applied"));
+         if (noWebReport) submit(player, "Physics_NoWeb", noWebEvidence + (setbackPosition == null ? "" : "; setback=applied"));
++        if (stepReport) submit(player, "Physics_Step", stepEvidence + (setbackPosition == null ? "" : "; setback=applied"));
++        if (jesusReport) submit(player, "Physics_Jesus", jesusEvidence + (setbackPosition == null ? "" : "; setback=applied"));
++        if (ghostReport) submit(player, "Physics_NoFall", ghostEvidence);
+         if (phaseReport) submit(player, "Phase", phaseEvidence);
+     }
+ 
+@@ -462,7 +592,69 @@
+         return false;
+     }
+ 
++    private static boolean touchesBouncySurface(ServerWorld world, Box box) {
++        Box probe = box.expand(0.01D);
++        int minX = MathHelper.floor(probe.minX);
++        int minY = MathHelper.floor(probe.minY);
++        int minZ = MathHelper.floor(probe.minZ);
++        int maxX = MathHelper.floor(probe.maxX);
++        int maxY = MathHelper.floor(probe.maxY);
++        int maxZ = MathHelper.floor(probe.maxZ);
++        for (int x = minX; x <= maxX; x++) {
++            for (int y = minY; y <= maxY; y++) {
++                for (int z = minZ; z <= maxZ; z++) {
++                    BlockState state = world.getBlockState(new BlockPos(x, y, z));
++                    if (state.isOf(Blocks.SLIME_BLOCK) || state.getBlock() instanceof net.minecraft.block.BedBlock) {
++                        return true;
++                    }
++                }
++            }
++        }
++        return false;
++    }
++
++    /** Items that legitimately launch the holder (riptide, wind burst); the check is relaxed while held. */
++    private static boolean holdsImpulseItem(ServerPlayerEntity player) {
++        ItemStack main = player.getMainHandStack();
++        ItemStack off = player.getOffHandStack();
++        return main.isOf(Items.TRIDENT) || off.isOf(Items.TRIDENT)
++                || main.isOf(Items.WIND_CHARGE) || off.isOf(Items.WIND_CHARGE)
++                || main.isOf(Items.MACE) || off.isOf(Items.MACE);
++    }
++
++    static boolean occupiesSpecialMedium(ServerWorld world, Box box) {
++        Box probe = box.expand(0.01D);
++        int minX = MathHelper.floor(probe.minX);
++        int minY = MathHelper.floor(probe.minY);
++        int minZ = MathHelper.floor(probe.minZ);
++        int maxX = MathHelper.floor(probe.maxX);
++        int maxY = MathHelper.floor(probe.maxY);
++        int maxZ = MathHelper.floor(probe.maxZ);
++        for (int x = minX; x <= maxX; x++) {
++            for (int y = minY; y <= maxY; y++) {
++                for (int z = minZ; z <= maxZ; z++) {
++                    BlockState state = world.getBlockState(new BlockPos(x, y, z));
++                    if (state.isOf(Blocks.COBWEB)
++                            || state.isOf(Blocks.POWDER_SNOW)
++                            || state.isOf(Blocks.BUBBLE_COLUMN)
++                            || state.isOf(Blocks.SWEET_BERRY_BUSH)
++                            || state.isOf(Blocks.HONEY_BLOCK)
++                            || state.isOf(Blocks.SCAFFOLDING)) {
++                        return true;
++                    }
++                }
++            }
++        }
++        return false;
++    }
++
++    /** Teleports the player back to a trusted position and clears server-side velocity. */
++    static void setbackPlayer(ServerPlayerEntity player, Vec3d position) {
++        applyMovementSetback(player, position);
++    }
++
+     private static void applyMovementSetback(ServerPlayerEntity player, Vec3d position) {
++        CombatBypassCheck.noteServerReset(player, player.getServerWorld().getTime());
+         if (position == null || player.networkHandler == null) return;
+         player.networkHandler.requestTeleport(
+                 position.x, position.y, position.z, player.getYaw(), player.getPitch());
+@@ -492,12 +684,69 @@
+     private static Classification classify(String source) {
+         String name = source.toLowerCase(Locale.ROOT);
+         if (name.equals("physics_speed") || name.equals("physics_spider")
+-                || name.equals("physics_noweb") || name.equals("physics_fly")) {
++                || name.equals("physics_noweb") || name.equals("physics_fly")
++                || name.equals("physics_noslow") || name.equals("physics_jesus")) {
+             String family = name.contains("speed") ? "horizontal-friction"
+                     : name.contains("spider") ? "wall-collision"
+-                    : name.contains("noweb") ? "web-contact" : "vertical-physics";
++                    : name.contains("noweb") ? "web-contact"
++                    : name.contains("noslow") ? "slowdown-physics"
++                    : name.contains("jesus") ? "water-surface" : "vertical-physics";
+             return new Classification(Domain.MOVEMENT, family, 2.50D);
+         }
++        if (name.equals("killaura_multitarget")) {
++            // Two targets inside one client tick cannot be produced by vanilla input.
++            return new Classification(Domain.COMBAT, "multi-target-attack", 2.50D);
++        }
++        if (name.equals("killaura_packetcrit")) {
++            return new Classification(Domain.COMBAT, "packet-criticals", 2.20D);
++        }
++        if (name.equals("killaura_walls")) {
++            return new Classification(Domain.COMBAT, "line-of-sight", 1.90D);
++        }
++        if (name.equals("killaura_snapback")) {
++            return new Classification(Domain.COMBAT, "snap-rotation", 1.70D);
++        }
++        if (name.equals("vehicle_physics")) {
++            return new Classification(Domain.MOVEMENT, "vehicle-physics", 2.40D);
++        }
++        if (name.equals("latency_spoof")) {
++            // Supporting evidence only; can never confirm anything alone.
++            return new Classification(Domain.COMBAT, "ping-integrity", 1.00D);
++        }
++        if (name.equals("blockinteract_wall")) {
++            return new Classification(Domain.INTERACTION, "interact-line-of-sight", 1.80D);
++        }
++        if (name.equals("physics_omnisprint")) {
++            return new Classification(Domain.MOVEMENT, "sprint-direction", 2.40D);
++        }
++        if (name.equals("physics_invmove")) {
++            return new Classification(Domain.MOVEMENT, "inventory-movement", 2.40D);
++        }
++        if (name.equals("killaura_blinkrelease")) {
++            // Weak on its own: a single lag spike looks the same. Needs repeats or another family.
++            return new Classification(Domain.COMBAT, "packet-release", 1.30D);
++        }
++        if (name.equals("velocity_ignored")) {
++            // Requires several measured pushes to be ignored before it is ever submitted.
++            return new Classification(Domain.COMBAT, "knockback-response", 2.40D);
++        }
++        if (name.equals("killaura_teleporthit")) {
++            return new Classification(Domain.COMBAT, "teleport-attack", 2.40D);
++        }
++        if (name.equals("killaura_hitboxmiss")) {
++            return new Classification(Domain.COMBAT, "crosshair-miss", 1.70D);
++        }
++        if (name.equals("physics_elytraspeed") || name.equals("physics_waterspeed")) {
++            return new Classification(Domain.MOVEMENT,
++                    name.contains("elytra") ? "glide-envelope" : "water-envelope", 2.40D);
++        }
++        if (name.equals("physics_step")) {
++            return new Classification(Domain.MOVEMENT, "step-height", 2.50D);
++        }
++        if (name.equals("physics_nofall")) {
++            // Ghost ground is strong supporting evidence, but not proof on its own.
++            return new Classification(Domain.MOVEMENT, "ground-spoof", 1.40D);
++        }
+ 
+         if (name.contains("badpacket") || name.contains("packetsequence")
+                 || name.contains("invalidpacket") || name.contains("protocol")) {
+@@ -618,13 +867,14 @@
+         double repeatBonus = (domain == Domain.INTERACTION || domain == Domain.MOVEMENT) ? 0.20D : 0.95D;
+         boolean independentAgreement = families.size() >= requiredFamilies && score >= threshold;
+         boolean sustainedSingleSource = maxRepeats >= repeatedThreshold && score >= threshold + repeatBonus;
+-        boolean highConfidenceNativeMovement = domain == Domain.MOVEMENT
++        boolean highConfidenceNativeMovement = (domain == Domain.MOVEMENT || domain == Domain.COMBAT)
+                 && history.stream().anyMatch(observation -> observation.weight >= 2.35D);
+         // Grim has already applied its internal violation-level threshold before
+         // calling Check.alert. Do not require a second, slower BaranAC evidence
+         // cycle to forward an individual successful Grim check alert.
+         boolean trustedGrimAlert = history.stream()
+-                .anyMatch(observation -> observation.source.startsWith("grim_"));
++                .anyMatch(observation -> observation.source
++                        .toLowerCase(Locale.ROOT).startsWith("grim_"));
+         return new Evaluation(independentAgreement || sustainedSingleSource
+                 || highConfidenceNativeMovement || trustedGrimAlert,
+                 score, families.size(), sources, history);
+@@ -670,6 +920,19 @@
+         private int noWebSamples;
+         private int webTicks;
+         private int phaseSamples;
++        private int graceTicks;
++        private int jesusSamples;
++        private int stepEvents;
++        private int fallSpoofEvents;
++        private long lastFallSpoofTick;
++        private long lastStepTick;
++        private long lastStepReport;
++        private int ghostSamples;
++        private boolean lastGrounded;
++        private boolean lastClaimedGround;
++        private boolean lastSupportedBelow = true;
++        private long lastJesusReport;
++        private long lastGhostReport;
+         private long lastPhaseReport;
+         private long lastFlyReport;
+         private long lastWallReport;
+@@ -698,6 +961,16 @@
+             noWebSamples = 0;
+             webTicks = 0;
+             phaseSamples = 0;
++            // After a teleport, setback or an ineligible stretch (ladder, elytra, vehicle ...)
++            // the vertical model needs a few ticks to re-learn the real motion.
++            graceTicks = 12;
++            jesusSamples = 0;
++            stepEvents = 0;
++            fallSpoofEvents = 0;
++            ghostSamples = 0;
++            lastGrounded = false;
++            lastClaimedGround = false;
++            lastSupportedBelow = true;
+         }
+     }
+ 
+diff -ruN orig/src/main/java/com/baranac/checks/VehicleMovementCheck.java fixed/src/main/java/com/baranac/checks/VehicleMovementCheck.java
+--- orig/src/main/java/com/baranac/checks/VehicleMovementCheck.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/VehicleMovementCheck.java	2026-12-20 17:54:26.747681694 +0000
+@@ -0,0 +1,115 @@
++package com.baranac.checks;
++
++import com.baranac.config.BaranConfig;
++import net.minecraft.entity.Entity;
++import net.minecraft.server.network.ServerPlayerEntity;
++import net.minecraft.server.world.ServerWorld;
++import net.minecraft.util.math.Vec3d;
++
++import java.util.Locale;
++import java.util.Map;
++import java.util.UUID;
++import java.util.concurrent.ConcurrentHashMap;
++
++/**
++ * Vehicle fly / speed (BoatFly, EntityControl). Vehicle movement is client-authoritative and
++ * vanilla only rejects absurd jumps, so a boat can be flown or hovered. In air a vanilla vehicle
++ * always accelerates downward; staying level or rising outside water, lava, bubble columns and
++ * webs is not possible without cheating.
++ */
++public final class VehicleMovementCheck {
++    private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
++    private static final int HOVER_TICKS_REQUIRED = 12;
++    private static final int SPEED_SAMPLES_REQUIRED = 4;
++    /** Boats on blue ice reach about 3.6 blocks per tick; this leaves wide headroom. */
++    private static final double MAX_VEHICLE_SPEED = 4.5D;
++    private static final long REPORT_COOLDOWN_NANOS = 3_000_000_000L;
++
++    private VehicleMovementCheck() {}
++
++    public static void tick(ServerWorld world, ServerPlayerEntity player) {
++        Entity vehicle = player.getVehicle();
++        if (!BaranConfig.isEnabled() || !BaranConfig.isVehicleCheckEnabled() || vehicle == null
++                || vehicle.getControllingPassenger() != player || !player.isAlive()
++                || player.isCreative() || player.isSpectator()) {
++            State stale = STATES.get(player.getUuid());
++            if (stale != null) synchronized (stale) { stale.reset(); }
++            return;
++        }
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        long tick = world.getTime();
++        Vec3d position = vehicle.getPos();
++        String evidence = null;
++        synchronized (state) {
++            boolean valid = state.lastPosition != null && vehicle.getUuid().equals(state.vehicleId)
++                    && state.lastWorld == world && tick - state.lastTick == 1L;
++            double dx = valid ? position.x - state.lastPosition.x : 0.0D;
++            double dy = valid ? position.y - state.lastPosition.y : 0.0D;
++            double dz = valid ? position.z - state.lastPosition.z : 0.0D;
++            double horizontal = Math.sqrt(dx * dx + dz * dz);
++            state.lastPosition = position;
++            state.lastTick = tick;
++            state.lastWorld = world;
++            state.vehicleId = vehicle.getUuid();
++            if (!valid) {
++                state.hoverTicks = 0;
++                state.speedSamples = 0;
++                return;
++            }
++
++            boolean airborne = !vehicle.isOnGround() && !vehicle.isTouchingWater() && !vehicle.isInLava()
++                    && !UnifiedDetectionEngine.occupiesSpecialMedium(world, vehicle.getBoundingBox());
++            // Level or rising while airborne: gravity pulls a vehicle down every single tick.
++            boolean antiGravity = airborne && dy >= -0.01D;
++            state.hoverTicks = antiGravity
++                    ? Math.min(40, state.hoverTicks + 1) : Math.max(0, state.hoverTicks - 2);
++
++            boolean tooFast = horizontal > MAX_VEHICLE_SPEED;
++            state.speedSamples = tooFast
++                    ? Math.min(16, state.speedSamples + 1) : Math.max(0, state.speedSamples - 1);
++
++            long now = System.nanoTime();
++            if (now - state.lastReport >= REPORT_COOLDOWN_NANOS) {
++                if (state.hoverTicks >= HOVER_TICKS_REQUIRED) {
++                    state.lastReport = now;
++                    evidence = String.format(Locale.ROOT,
++                            "vehicle stayed level or rose in air for %d ticks; dy=%.3f; horizontal=%.2f",
++                            state.hoverTicks, dy, horizontal);
++                    state.hoverTicks = 0;
++                } else if (state.speedSamples >= SPEED_SAMPLES_REQUIRED) {
++                    state.lastReport = now;
++                    evidence = String.format(Locale.ROOT,
++                            "vehicle moved faster than any vanilla vehicle; horizontal=%.2f blocks/tick",
++                            horizontal);
++                    state.speedSamples = 0;
++                }
++            }
++        }
++        if (evidence != null) {
++            player.stopRiding();
++            UnifiedDetectionEngine.submit(player, "Vehicle_Physics", evidence + "; dismounted");
++        }
++    }
++
++    public static void clear(UUID id) {
++        STATES.remove(id);
++    }
++
++    private static final class State {
++        private Vec3d lastPosition;
++        private ServerWorld lastWorld;
++        private UUID vehicleId;
++        private long lastTick;
++        private int hoverTicks;
++        private int speedSamples;
++        private long lastReport;
++
++        private void reset() {
++            lastPosition = null;
++            lastWorld = null;
++            vehicleId = null;
++            hoverTicks = 0;
++            speedSamples = 0;
++        }
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/VelocityResponseCheck.java fixed/src/main/java/com/baranac/checks/VelocityResponseCheck.java
+--- orig/src/main/java/com/baranac/checks/VelocityResponseCheck.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/VelocityResponseCheck.java	2026-12-20 17:55:49.503191190 +0000
+@@ -0,0 +1,142 @@
++package com.baranac.checks;
++
++import com.baranac.config.BaranConfig;
++import net.minecraft.block.Blocks;
++import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.network.ServerPlayerEntity;
++import net.minecraft.server.world.ServerWorld;
++import net.minecraft.util.math.BlockPos;
++import net.minecraft.util.math.Vec3d;
++
++import java.util.Locale;
++import java.util.Map;
++import java.util.UUID;
++import java.util.concurrent.ConcurrentHashMap;
++
++/**
++ * Anti-knockback detection. When the server sends the player a velocity update (melee knockback,
++ * explosion, fishing rod) the check measures how far the player actually moves in the following
++ * ticks. Velocity modules (cancel / scale / "NewGrim" / "OldGrim" / "Matrix" modes) leave the
++ * player almost stationary although the server pushed them.
++ */
++public final class VelocityResponseCheck {
++    private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
++
++    private VelocityResponseCheck() {}
++
++    /** Called when an EntityVelocityUpdate packet for this player is about to be sent. */
++    public static void recordVelocity(ServerPlayerEntity player) {
++        if (!BaranConfig.isEnabled() || !BaranConfig.isVelocityCheckEnabled() || !eligible(player)) return;
++        MinecraftServer server = player.getServer();
++        if (server == null || !server.isOnThread()) return;
++
++        // The tracker builds this packet from the entity's own velocity, so it is the pushed vector.
++        Vec3d velocity = player.getVelocity();
++        double horizontal = Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
++        if (horizontal < VelocityResponsePolicy.MIN_EXPECTED_HORIZONTAL) return;
++
++        ServerWorld world = player.getServerWorld();
++        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        synchronized (state) {
++            state.pending = new Pending(world, player.getPos(), horizontal, world.getTime(), velocity.x, velocity.z);
++        }
++    }
++
++    public static void tick(ServerWorld world, ServerPlayerEntity player) {
++        State state = STATES.get(player.getUuid());
++        if (state == null) return;
++        String evidence = null;
++        synchronized (state) {
++            Pending pending = state.pending;
++            if (pending == null) return;
++            if (pending.world != world || !eligible(player)) {
++                state.pending = null;
++                return;
++            }
++            long tick = world.getTime();
++            if (tick <= pending.startTick) return;
++
++            Vec3d position = player.getPos();
++            double dx = position.x - pending.start.x;
++            double dz = position.z - pending.start.z;
++            double displacement = Math.sqrt(dx * dx + dz * dz);
++            if (displacement >= pending.maxDisplacement) {
++                pending.maxDisplacement = displacement;
++                pending.moveX = dx;
++                pending.moveZ = dz;
++            }
++            if (exemptMotion(player)) pending.exempt = true;
++
++            int elapsed = (int) (tick - pending.startTick);
++            if (!VelocityResponsePolicy.resolved(pending.expected, pending.maxDisplacement, elapsed)) return;
++            state.pending = null;
++            if (pending.exempt) return;
++
++            boolean ignored = VelocityResponsePolicy.ignored(pending.expected, pending.maxDisplacement)
++                    || VelocityResponsePolicy.redirected(pending.pushX, pending.pushZ,
++                    pending.moveX, pending.moveZ);
++            state.history.addLast(ignored);
++            while (state.history.size() > VelocityResponsePolicy.HISTORY) state.history.removeFirst();
++            int ignoredCount = 0;
++            for (boolean value : state.history) if (value) ignoredCount++;
++            if (ignored && VelocityResponsePolicy.windowSuspicious(ignoredCount, state.history.size())) {
++                evidence = String.format(Locale.ROOT,
++                        "server velocity not followed in %d of the last %d pushes; last pushed=%.3f blocks/tick; "
++                                + "moved=%.3f in %d ticks",
++                        ignoredCount, state.history.size(), pending.expected, pending.maxDisplacement, elapsed);
++                state.history.clear();
++            }
++        }
++        if (evidence != null) UnifiedDetectionEngine.submit(player, "Velocity_Ignored", evidence);
++    }
++
++    public static void clear(UUID id) {
++        STATES.remove(id);
++    }
++
++    private static boolean eligible(ServerPlayerEntity player) {
++        return player != null && player.isAlive() && !player.isCreative() && !player.isSpectator();
++    }
++
++    /** Situations in which the world, not the cheat, legitimately stops the push. */
++    private static boolean exemptMotion(ServerPlayerEntity player) {
++        // Cobweb, honey, powder snow ... and soul sand scale velocity down to a fraction.
++        if (UnifiedDetectionEngine.occupiesSpecialMedium(player.getServerWorld(), player.getBoundingBox())
++                || player.getServerWorld().getBlockState(BlockPos.ofFloored(
++                player.getX(), player.getY() - 0.5D, player.getZ())).isOf(Blocks.SOUL_SAND)) {
++            return true;
++        }
++        return player.isTouchingWater() || player.isInLava() || player.isClimbing()
++                || player.isGliding() || player.hasVehicle() || player.isSleeping()
++                || player.horizontalCollision
++                || MovementPredictionEngine.shouldCancelPositionPacket(player);
++    }
++
++    private static final class Pending {
++        private final ServerWorld world;
++        private final Vec3d start;
++        private final double expected;
++        private final long startTick;
++        private final double pushX;
++        private final double pushZ;
++        private double maxDisplacement;
++        private double moveX;
++        private double moveZ;
++        private boolean exempt;
++
++        private Pending(ServerWorld world, Vec3d start, double expected, long startTick,
++                        double pushX, double pushZ) {
++            this.world = world;
++            this.start = start;
++            this.expected = expected;
++            this.startTick = startTick;
++            this.pushX = pushX;
++            this.pushZ = pushZ;
++        }
++    }
++
++    private static final class State {
++        private Pending pending;
++        private final java.util.ArrayDeque<Boolean> history = new java.util.ArrayDeque<>();
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/VelocityResponsePolicy.java fixed/src/main/java/com/baranac/checks/VelocityResponsePolicy.java
+--- orig/src/main/java/com/baranac/checks/VelocityResponsePolicy.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/VelocityResponsePolicy.java	2026-12-20 17:55:49.502493653 +0000
+@@ -0,0 +1,62 @@
++package com.baranac.checks;
++
++/**
++ * Judges whether a player reacted to server-applied velocity (knockback, explosions, fishing
++ * rods). Anti-knockback modules cancel or scale the incoming velocity packet, so the player
++ * barely moves although the server pushed them.
++ */
++final class VelocityResponsePolicy {
++    /** Pushes weaker than this are too small to measure reliably. */
++    static final double MIN_EXPECTED_HORIZONTAL = 0.25D;
++    /** The player must cover at least this fraction of the pushed distance. */
++    static final double MIN_RESPONSE_RATIO = 0.50D;
++    /** About 70 degrees; honest pushes stay far closer to the pushed direction than this. */
++    static final double MIN_DIRECTION_COSINE = 0.35D;
++    static final int WINDOW_TICKS = 10;
++    /** Results kept for the sliding-window verdict. */
++    static final int HISTORY = 12;
++    static final int MIN_HISTORY = 6;
++    /** Legit players essentially never ignore pushes; random-fail cheats ignore most of them. */
++    static final double IGNORED_FRACTION = 0.35D;
++
++    private VelocityResponsePolicy() {}
++
++    /**
++     * @param expectedHorizontal horizontal speed the server applied (blocks per tick)
++     * @param maxDisplacement    largest horizontal distance reached from the start point in the window
++     */
++    static boolean ignored(double expectedHorizontal, double maxDisplacement) {
++        return expectedHorizontal >= MIN_EXPECTED_HORIZONTAL
++                && maxDisplacement < expectedHorizontal * MIN_RESPONSE_RATIO;
++    }
++
++    /**
++     * "Redirect" velocity modules keep the magnitude of the push but send the player somewhere
++     * else. Honest knockback ends up along the pushed direction (input only adds a small part),
++     * so a displacement that points away from it is not the server's push.
++     */
++    static boolean redirected(double pushX, double pushZ, double moveX, double moveZ) {
++        double push = Math.sqrt(pushX * pushX + pushZ * pushZ);
++        double move = Math.sqrt(moveX * moveX + moveZ * moveZ);
++        if (push < MIN_EXPECTED_HORIZONTAL || move < push * MIN_RESPONSE_RATIO) return false;
++        double cos = (pushX * moveX + pushZ * moveZ) / (push * move);
++        return cos < MIN_DIRECTION_COSINE;
++    }
++
++    /**
++     * Sliding-window verdict. A single symmetric score can be dodged by a client that
++     * "fails" (accepts the knockback) a configurable fraction of the time; a fraction over
++     * the last HISTORY pushes cannot.
++     */
++    static boolean windowSuspicious(int ignoredCount, int totalCount) {
++        if (totalCount < MIN_HISTORY) return false;
++        int needed = Math.max(3, (int) Math.ceil(totalCount * IGNORED_FRACTION));
++        return ignoredCount >= needed;
++    }
++
++    /** True once the window is decided: enough movement seen, or the window ran out. */
++    static boolean resolved(double expectedHorizontal, double maxDisplacement, int elapsedTicks) {
++        return maxDisplacement >= expectedHorizontal * MIN_RESPONSE_RATIO
++                || elapsedTicks >= WINDOW_TICKS;
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/VerticalMovementPolicy.java fixed/src/main/java/com/baranac/checks/VerticalMovementPolicy.java
+--- orig/src/main/java/com/baranac/checks/VerticalMovementPolicy.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/main/java/com/baranac/checks/VerticalMovementPolicy.java	2026-12-20 17:55:49.503476381 +0000
+@@ -0,0 +1,64 @@
++package com.baranac.checks;
++
++/**
++ * Pure vertical-movement rules shared by the tick sampler. All inputs are server-observed
++ * per-tick deltas; callers are responsible for the medium/impulse exemptions.
++ */
++final class VerticalMovementPolicy {
++    static final double GRAVITY = 0.08D;
++    static final double AIR_DRAG = 0.98D;
++    static final double RESIDUAL_LIMIT = 0.065D;
++    static final double SLOW_FALL_LIMIT = 0.12D;
++    static final double LAUNCH_BASE_LIMIT = 0.65D;
++    static final double JUMP_BOOST_STEP = 0.10D;
++
++    private VerticalMovementPolicy() {}
++
++    static double predictedDelta(double lastDelta) {
++        return (lastDelta - GRAVITY) * AIR_DRAG;
++    }
++
++    /** Hovering: vertical motion ~0 although gravity should be pulling the player down. */
++    static boolean hover(int airTicks, double dy, double lastDy) {
++        return airTicks >= 5 && dy >= -0.02D && dy <= 0.025D
++                && Math.abs(dy - predictedDelta(lastDy)) >= RESIDUAL_LIMIT;
++    }
++
++    /** Sustained ascent without an impulse. */
++    static boolean ascent(int airTicks, double dy, double lastDy) {
++        return airTicks >= 5 && dy > 0.08D && lastDy > 0.08D
++                && Math.abs(dy - predictedDelta(lastDy)) >= RESIDUAL_LIMIT;
++    }
++
++    /** Falling clearly slower than gravity allows (glide / slow-fall / NoFall-style hacks). */
++    static boolean slowFall(int airTicks, double dy, double lastDy) {
++        return airTicks >= 8 && dy < 0.0D && dy - predictedDelta(lastDy) >= SLOW_FALL_LIMIT;
++    }
++
++    /** First airborne tick after leaving the ground rising far above a vanilla jump. */
++    static boolean launch(boolean wasGrounded, boolean airborneNow, double dy, int jumpBoostAmplifier) {
++        if (!wasGrounded || !airborneNow) return false;
++        double limit = LAUNCH_BASE_LIMIT + JUMP_BOOST_STEP * Math.max(0, jumpBoostAmplifier + 1);
++        return dy > limit;
++    }
++
++    /**
++     * AirJump: the previous tick claimed to stand on the ground while nothing supported the player,
++     * and now the player rose with a jump-sized impulse. A real jump needs real ground.
++     */
++    static boolean airJump(boolean lastClaimedGround, boolean lastSupportedBelow, double dy) {
++        return lastClaimedGround && !lastSupportedBelow && dy > 0.25D;
++    }
++
++    /** Walking on the water surface: water block below, nothing solid, flat and moving. */
++    static boolean waterSurfaceWalk(boolean waterBelow, boolean touchingWater, boolean supportedBelow,
++                                    double horizontalDistance, double dy) {
++        return waterBelow && !touchingWater && !supportedBelow
++                && horizontalDistance > 0.08D && Math.abs(dy) < 0.03D;
++    }
++
++    /** Client claims to stand on the ground while the server sees nothing solid under it. */
++    static boolean ghostGround(boolean claimedOnGround, boolean supportedBelow) {
++        return claimedOnGround && !supportedBelow;
++    }
++}
+diff -ruN orig/src/main/java/com/baranac/checks/WorldInteractionCheck.java fixed/src/main/java/com/baranac/checks/WorldInteractionCheck.java
+--- orig/src/main/java/com/baranac/checks/WorldInteractionCheck.java	2026-12-13 20:50:23.687677951 +0000
++++ fixed/src/main/java/com/baranac/checks/WorldInteractionCheck.java	2026-12-20 17:54:36.681952124 +0000
+@@ -29,7 +29,7 @@
+     private static final long FLAG_COOLDOWN_NANOS = 10_000_000_000L;
+     private static final long FAST_PLACE_WINDOW_NANOS = 1_500_000_000L;
+     private static final long FAST_PLACE_COOLDOWN_NANOS = 2_500_000_000L;
+-    private static final double REACH_TOLERANCE = 0.75D;
++    private static final double REACH_TOLERANCE = 0.45D;
+     private static final double SCAFFOLD_ANGLE_DEGREES = 52.0D;
+     private static final double MIN_HORIZONTAL_SPEED = 0.12D;
+ 
+@@ -59,7 +59,9 @@
+         double distance = eye.distanceTo(hit);
+         double permittedReach = player.getBlockInteractionRange();
+         Vec3d velocity = player.getVelocity();
+-        double horizontalSpeed = Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
++        double velocitySpeed = Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
++        long worldTick = world.getTime();
++        Vec3d playerPosition = player.getPos();
+ 
+         Vec3d toHit = hit.subtract(eye);
+         double angleError = 0.0D;
+@@ -70,6 +72,11 @@
+ 
+         long now = System.nanoTime();
+         State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        boolean wallFlag = false;
++        String wallEvidence = "";
++        boolean throughWall = BaranConfig.isBlockWallCheckEnabled()
++                && !hitResult.isInsideBlock()
++                && interactedThroughWall((ServerWorld) world, serverPlayer, eye, hit, hitResult.getBlockPos());
+         boolean blockReachFlag = false;
+         boolean scaffoldFlag = false;
+         boolean fastPlaceFlag = false;
+@@ -78,6 +85,31 @@
+         String fastPlaceEvidence = "";
+ 
+         synchronized (state) {
++            // ServerPlayerEntity velocity is not driven by client movement packets, so it is
++            // often ~0 for a running player. Use the accepted displacement per tick as well.
++            double displacementSpeed = 0.0D;
++            if (state.lastPosition != null && state.lastTick != Long.MIN_VALUE
++                    && worldTick > state.lastTick && worldTick - state.lastTick <= 10L) {
++                double dx = playerPosition.x - state.lastPosition.x;
++                double dz = playerPosition.z - state.lastPosition.z;
++                displacementSpeed = Math.sqrt(dx * dx + dz * dz) / (worldTick - state.lastTick);
++            }
++            state.lastPosition = playerPosition;
++            state.lastTick = worldTick;
++            double horizontalSpeed = Math.max(velocitySpeed, displacementSpeed);
++
++            if (BaranConfig.isBlockWallCheckEnabled()) {
++                state.wallScore = throughWall ? Math.min(12, state.wallScore + 1) : Math.max(0, state.wallScore - 1);
++                if (state.wallScore >= 3 && now - state.lastWallFlagAt >= FLAG_COOLDOWN_NANOS) {
++                    state.lastWallFlagAt = now;
++                    wallFlag = true;
++                    wallEvidence = String.format(java.util.Locale.ROOT,
++                            "block interaction with another block in the way from every sampled eye height; "
++                                    + "consecutive=%d; distance=%.2f", state.wallScore, distance);
++                    state.wallScore = 0;
++                }
++            }
++
+             if (BaranConfig.isBlockReachCheckEnabled()) {
+                 state.reachSamples.addLast(new Sample(now, distance > permittedReach + REACH_TOLERANCE));
+                 trim(state.reachSamples, now, 5);
+@@ -126,6 +158,9 @@
+             }
+         }
+ 
++        if (wallFlag) {
++            UnifiedDetectionEngine.submit(serverPlayer, "BlockInteract_Wall", wallEvidence);
++        }
+         if (blockReachFlag) {
+             PlayerViolationService.flag(serverPlayer, "BlockReach", reachEvidence);
+         }
+@@ -161,10 +196,40 @@
+ 
+     private record Sample(long time, boolean anomalous) {}
+ 
++    /**
++     * The vanilla client only ever targets the first block along its view ray. If the server's own
++     * outline ray from the eye to the reported hit point reaches a different block first - from
++     * every one of three slightly different eye heights (sneak/pose desync) - the interaction went
++     * through geometry (HandNoClip / through-wall placement).
++     */
++    private static boolean interactedThroughWall(ServerWorld world, ServerPlayerEntity player,
++                                                 Vec3d eye, Vec3d hit, net.minecraft.util.math.BlockPos target) {
++        Vec3d direction = hit.subtract(eye);
++        double length = direction.length();
++        if (length < 0.5D) return false;
++        Vec3d end = hit.add(direction.multiply(0.1D / length));
++        double[] eyeOffsets = {0.0D, 0.3D, -0.3D};
++        for (double offset : eyeOffsets) {
++            Vec3d start = eye.add(0.0D, offset, 0.0D);
++            net.minecraft.util.hit.BlockHitResult ray = world.raycast(new net.minecraft.world.RaycastContext(
++                    start, end, net.minecraft.world.RaycastContext.ShapeType.OUTLINE,
++                    net.minecraft.world.RaycastContext.FluidHandling.NONE, player));
++            if (ray.getType() == net.minecraft.util.hit.HitResult.Type.MISS) return false;
++            if (ray.getBlockPos().equals(target)) return false;
++            // Close to the reported point: rounding at an edge or corner, not an obstruction.
++            if (ray.getPos().squaredDistanceTo(hit) < 0.0625D) return false;
++        }
++        return true;
++    }
++
+     private static final class State {
+         private final ArrayDeque<Sample> reachSamples = new ArrayDeque<>();
+         private final ArrayDeque<Sample> placementSamples = new ArrayDeque<>();
+         private final ArrayDeque<Long> placementTimes = new ArrayDeque<>();
++        private Vec3d lastPosition;
++        private long lastTick = Long.MIN_VALUE;
++        private int wallScore;
++        private long lastWallFlagAt;
+         private long lastReachFlagAt;
+         private long lastScaffoldFlagAt;
+         private long lastFastPlaceFlagAt;
+diff -ruN orig/src/main/java/com/baranac/checks/WorldMiningCheck.java fixed/src/main/java/com/baranac/checks/WorldMiningCheck.java
+--- orig/src/main/java/com/baranac/checks/WorldMiningCheck.java	2026-12-13 20:50:23.687686112 +0000
++++ fixed/src/main/java/com/baranac/checks/WorldMiningCheck.java	2026-12-13 20:51:06.647516769 +0000
+@@ -91,11 +91,9 @@
+             PlayerViolationService.flag(serverPlayer, "FastBreak", fastBreakDetails);
+         }
+         if (burstBreak) {
+-            // A same-tick multi-break is both a mining-rate anomaly and a spatial
+-            // mining anomaly. They remain two features from one accepted-event
+-            // stream, and the shared engine still requires repeated evidence or
+-            // agreement from another detector before a staff-facing flag.
+-            PlayerViolationService.flag(serverPlayer, "FastBreak", burstDetails);
++            // One accepted-event burst is a single observation. Submitting it as both
++            // FastBreak and Nuker would let one lag-compressed tick satisfy the
++            // two-family agreement rule on its own, so only the spatial signal is sent.
+             PlayerViolationService.flag(serverPlayer, "Nuker", burstDetails);
+         }
+     }
+diff -ruN orig/src/main/java/com/baranac/config/BaranConfig.java fixed/src/main/java/com/baranac/config/BaranConfig.java
+--- orig/src/main/java/com/baranac/config/BaranConfig.java	2026-12-13 20:50:23.687726666 +0000
++++ fixed/src/main/java/com/baranac/config/BaranConfig.java	2026-12-20 17:54:26.759572465 +0000
+@@ -28,6 +28,29 @@
+     private static volatile boolean speedCheckEnabled = true;
+     private static volatile boolean spiderCheckEnabled = true;
+     private static volatile boolean noWebCheckEnabled = true;
++    private static volatile boolean noSlowCheckEnabled = true;
++    private static volatile boolean flyCheckEnabled = true;
++    private static volatile boolean jesusCheckEnabled = true;
++    private static volatile boolean groundSpoofCheckEnabled = true;
++    private static volatile boolean stepCheckEnabled = true;
++    private static volatile boolean wallHitCheckEnabled = true;
++    private static volatile boolean multiTargetCheckEnabled = true;
++    private static volatile boolean snapRotationCheckEnabled = true;
++    private static volatile boolean packetCritCheckEnabled = true;
++    private static volatile boolean marginalReachCheckEnabled = true;
++    private static volatile boolean velocityCheckEnabled = true;
++    private static volatile boolean hitboxMissCheckEnabled = true;
++    private static volatile boolean teleportHitCheckEnabled = true;
++    private static volatile boolean elytraSpeedCheckEnabled = true;
++    private static volatile boolean waterSpeedCheckEnabled = true;
++    private static volatile boolean omniSprintCheckEnabled = true;
++    private static volatile boolean inventoryMoveCheckEnabled = true;
++    private static volatile boolean blinkReleaseCheckEnabled = true;
++    private static volatile boolean vehicleCheckEnabled = true;
++    private static volatile boolean latencySpoofCheckEnabled = true;
++    private static volatile boolean blockWallCheckEnabled = true;
++    private static volatile int autoBanMinDelaySeconds = 20;
++    private static volatile int autoBanMaxDelaySeconds = 180;
+ 
+     private BaranConfig() {}
+ 
+@@ -53,6 +76,29 @@
+             p.setProperty("checks.movement.speed.enabled", "true");
+             p.setProperty("checks.movement.spider.enabled", "true");
+             p.setProperty("checks.movement.noweb.enabled", "true");
++            p.setProperty("checks.movement.noslow.enabled", "true");
++            p.setProperty("checks.movement.fly.enabled", "true");
++            p.setProperty("checks.movement.jesus.enabled", "true");
++            p.setProperty("checks.movement.groundspoof.enabled", "true");
++            p.setProperty("checks.movement.step.enabled", "true");
++            p.setProperty("checks.combat.walls.enabled", "true");
++            p.setProperty("checks.combat.multitarget.enabled", "true");
++            p.setProperty("checks.combat.snaprotation.enabled", "true");
++            p.setProperty("checks.combat.packetcrit.enabled", "true");
++            p.setProperty("checks.combat.marginalreach.enabled", "true");
++            p.setProperty("checks.combat.velocity.enabled", "true");
++            p.setProperty("checks.combat.hitboxmiss.enabled", "true");
++            p.setProperty("checks.combat.teleporthit.enabled", "true");
++            p.setProperty("checks.movement.elytraspeed.enabled", "true");
++            p.setProperty("checks.movement.waterspeed.enabled", "true");
++            p.setProperty("checks.movement.omnisprint.enabled", "true");
++            p.setProperty("checks.movement.invmove.enabled", "true");
++            p.setProperty("checks.combat.blinkrelease.enabled", "true");
++            p.setProperty("checks.movement.vehicle.enabled", "true");
++            p.setProperty("checks.combat.latencyspoof.enabled", "true");
++            p.setProperty("checks.interaction.wall.enabled", "true");
++            p.setProperty("punishment.auto-ban-min-delay-seconds", "20");
++            p.setProperty("punishment.auto-ban-max-delay-seconds", "180");
+             try (OutputStream out = Files.newOutputStream(FILE)) {
+                 p.store(out, "BaranAC configuration. Auto-ban defaults to off.");
+             }
+@@ -76,6 +122,30 @@
+         speedCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.speed.enabled", "true"));
+         spiderCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.spider.enabled", "true"));
+         noWebCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.noweb.enabled", "true"));
++        noSlowCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.noslow.enabled", "true"));
++        flyCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.fly.enabled", "true"));
++        jesusCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.jesus.enabled", "true"));
++        groundSpoofCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.groundspoof.enabled", "true"));
++        stepCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.step.enabled", "true"));
++        wallHitCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.walls.enabled", "true"));
++        multiTargetCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.multitarget.enabled", "true"));
++        snapRotationCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.snaprotation.enabled", "true"));
++        packetCritCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.packetcrit.enabled", "true"));
++        marginalReachCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.marginalreach.enabled", "true"));
++        velocityCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.velocity.enabled", "true"));
++        hitboxMissCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.hitboxmiss.enabled", "true"));
++        teleportHitCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.teleporthit.enabled", "true"));
++        elytraSpeedCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.elytraspeed.enabled", "true"));
++        waterSpeedCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.waterspeed.enabled", "true"));
++        omniSprintCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.omnisprint.enabled", "true"));
++        inventoryMoveCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.invmove.enabled", "true"));
++        blinkReleaseCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.blinkrelease.enabled", "true"));
++        vehicleCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.vehicle.enabled", "true"));
++        latencySpoofCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.combat.latencyspoof.enabled", "true"));
++        blockWallCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.interaction.wall.enabled", "true"));
++        autoBanMinDelaySeconds = clamp(parseInt(p, "punishment.auto-ban-min-delay-seconds", 20), 0, 3600);
++        autoBanMaxDelaySeconds = Math.max(autoBanMinDelaySeconds,
++                clamp(parseInt(p, "punishment.auto-ban-max-delay-seconds", 180), 0, 7200));
+     }
+ 
+     private static int parseInt(Properties p, String key, int fallback) {
+@@ -120,6 +190,29 @@
+     public static boolean isSpeedCheckEnabled() { return speedCheckEnabled; }
+     public static boolean isSpiderCheckEnabled() { return spiderCheckEnabled; }
+     public static boolean isNoWebCheckEnabled() { return noWebCheckEnabled; }
++    public static boolean isNoSlowCheckEnabled() { return noSlowCheckEnabled; }
++    public static boolean isFlyCheckEnabled() { return flyCheckEnabled; }
++    public static boolean isJesusCheckEnabled() { return jesusCheckEnabled; }
++    public static boolean isGroundSpoofCheckEnabled() { return groundSpoofCheckEnabled; }
++    public static boolean isStepCheckEnabled() { return stepCheckEnabled; }
++    public static boolean isWallHitCheckEnabled() { return wallHitCheckEnabled; }
++    public static boolean isMultiTargetCheckEnabled() { return multiTargetCheckEnabled; }
++    public static boolean isSnapRotationCheckEnabled() { return snapRotationCheckEnabled; }
++    public static boolean isPacketCritCheckEnabled() { return packetCritCheckEnabled; }
++    public static boolean isMarginalReachCheckEnabled() { return marginalReachCheckEnabled; }
++    public static boolean isVelocityCheckEnabled() { return velocityCheckEnabled; }
++    public static boolean isHitboxMissCheckEnabled() { return hitboxMissCheckEnabled; }
++    public static boolean isTeleportHitCheckEnabled() { return teleportHitCheckEnabled; }
++    public static boolean isElytraSpeedCheckEnabled() { return elytraSpeedCheckEnabled; }
++    public static boolean isWaterSpeedCheckEnabled() { return waterSpeedCheckEnabled; }
++    public static boolean isOmniSprintCheckEnabled() { return omniSprintCheckEnabled; }
++    public static boolean isInventoryMoveCheckEnabled() { return inventoryMoveCheckEnabled; }
++    public static boolean isBlinkReleaseCheckEnabled() { return blinkReleaseCheckEnabled; }
++    public static boolean isVehicleCheckEnabled() { return vehicleCheckEnabled; }
++    public static boolean isLatencySpoofCheckEnabled() { return latencySpoofCheckEnabled; }
++    public static boolean isBlockWallCheckEnabled() { return blockWallCheckEnabled; }
++    public static int autoBanMinDelaySeconds() { return autoBanMinDelaySeconds; }
++    public static int autoBanMaxDelaySeconds() { return autoBanMaxDelaySeconds; }
+ 
+     public static void setMovementSetbackEnabled(boolean value) throws IOException {
+         update("movement.setback.enabled", Boolean.toString(value));
+diff -ruN orig/src/main/java/com/baranac/mixin/ServerCommonNetworkHandlerMixin.java fixed/src/main/java/com/baranac/mixin/ServerCommonNetworkHandlerMixin.java
+--- orig/src/main/java/com/baranac/mixin/ServerCommonNetworkHandlerMixin.java	2026-12-13 20:50:23.687811626 +0000
++++ fixed/src/main/java/com/baranac/mixin/ServerCommonNetworkHandlerMixin.java	2026-12-18 12:07:53.933392198 +0000
+@@ -1,13 +1,14 @@
+ package com.baranac.mixin;
+ 
+ import com.baranac.antixray.AntiXray;
++import com.baranac.checks.VelocityResponseCheck;
+ import com.baranac.config.BaranConfig;
+ import net.minecraft.block.BlockState;
+-import net.minecraft.block.Blocks;
+ import net.minecraft.network.packet.Packet;
+ import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
+ import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
+ import net.minecraft.network.packet.s2c.play.ChunkDeltaUpdateS2CPacket;
++import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
+ import net.minecraft.server.network.ServerCommonNetworkHandler;
+ import net.minecraft.server.network.ServerPlayNetworkHandler;
+ import net.minecraft.server.network.ServerPlayerEntity;
+@@ -23,6 +24,17 @@
+ 
+ @Mixin(ServerCommonNetworkHandler.class)
+ public abstract class ServerCommonNetworkHandlerMixin {
++    @Inject(method = "sendPacket", at = @At("HEAD"))
++    private void baranac$recordVelocityUpdate(Packet<?> packet, CallbackInfo ci) {
++        if (!(packet instanceof EntityVelocityUpdateS2CPacket update)) return;
++        Object self = this;
++        if (!(self instanceof ServerPlayNetworkHandler)) return;
++        ServerPlayerEntity recipient = ((ServerPlayNetworkHandlerAccessor) self).baranac$getPlayer();
++        if (recipient != null && update.getEntityId() == recipient.getId()) {
++            VelocityResponseCheck.recordVelocity(recipient);
++        }
++    }
++
+     @Inject(method = "sendPacket", at = @At("HEAD"), cancellable = true)
+     private void baranac$filterSensitiveUpdates(Packet<?> packet, CallbackInfo ci) {
+         if (!BaranConfig.isEnabled() || !BaranConfig.isAntiXrayEnabled()) return;
+@@ -34,7 +46,7 @@
+         if (packet instanceof BlockUpdateS2CPacket update) {
+             BlockPos pos = update.getPos();
+             if (AntiXray.shouldObfuscate(world, pos, update.getState(), new ChunkPos(pos))) {
+-                playHandler.sendPacket(new BlockUpdateS2CPacket(pos, AntiXray.MASK_STATE));
++                playHandler.sendPacket(new BlockUpdateS2CPacket(pos, AntiXray.maskFor(world, pos)));
+                 ci.cancel();
+             }
+             return;
+@@ -49,9 +61,9 @@
+             boolean[] changed = {false};
+             delta.visitUpdates((pos, state) -> {
+                 if (AntiXray.shouldObfuscate(world, pos, state, new ChunkPos(pos))) {
+-                    updates.add(new PendingBlockUpdate(pos, Blocks.STONE.getDefaultState()));
++                    updates.add(new PendingBlockUpdate(pos.toImmutable(), AntiXray.maskFor(world, pos)));
+                     changed[0] = true;
+-                } else updates.add(new PendingBlockUpdate(pos, state));
++                } else updates.add(new PendingBlockUpdate(pos.toImmutable(), state));
+             });
+             if (changed[0]) {
+                 for (PendingBlockUpdate update : updates) {
+diff -ruN orig/src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java fixed/src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
+--- orig/src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java	2026-12-13 20:50:23.687825400 +0000
++++ fixed/src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java	2026-12-20 17:54:26.758359661 +0000
+@@ -1,10 +1,13 @@
+ package com.baranac.mixin;
+ 
++import com.baranac.checks.CombatBypassCheck;
+ import com.baranac.checks.CombatRateCheck;
++import com.baranac.checks.LatencyIntegrityCheck;
+ import com.baranac.checks.MovementPredictionEngine;
+ import com.baranac.checks.UnifiedDetectionEngine;
+ import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+ import net.minecraft.network.packet.c2s.play.PlayerInputC2SPacket;
++import net.minecraft.server.MinecraftServer;
+ import net.minecraft.server.network.ServerPlayNetworkHandler;
+ import net.minecraft.server.network.ServerPlayerEntity;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -19,6 +22,22 @@
+ 
+     @Inject(method = "onPlayerMove", at = @At("HEAD"), cancellable = true)
+     private void baranac$blockFlaggedPositionPacket(PlayerMoveC2SPacket packet, CallbackInfo ci) {
++        // This HEAD hook runs twice per packet: first on the network thread (arrival, exact
++        // timing) and again on the server thread. Only the arrival pass feeds the burst analysis,
++        // and it must never throw on the network thread.
++        try {
++            MinecraftServer server = player.getServer();
++            if (server != null && !server.isOnThread()) {
++                CombatBypassCheck.recordRawMove(player,
++                        packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
++                        packet.isOnGround(), packet.changesPosition());
++                if (packet.changesPosition()) LatencyIntegrityCheck.recordArrival(player);
++            } else if (server != null) {
++                CombatBypassCheck.recordProcessedMove(player);
++            }
++        } catch (RuntimeException ignored) {
++            // Detection input is best-effort.
++        }
+         if (packet.changesPosition() && MovementPredictionEngine.shouldCancelPositionPacket(player)) {
+             ci.cancel();
+         }
+diff -ruN orig/src/main/java/com/baranac/mixin/ServerPlayerEntityCombatMixin.java fixed/src/main/java/com/baranac/mixin/ServerPlayerEntityCombatMixin.java
+--- orig/src/main/java/com/baranac/mixin/ServerPlayerEntityCombatMixin.java	2026-12-13 20:50:23.687831785 +0000
++++ fixed/src/main/java/com/baranac/mixin/ServerPlayerEntityCombatMixin.java	2026-12-16 19:42:39.471598225 +0000
+@@ -1,5 +1,6 @@
+ package com.baranac.mixin;
+ 
++import com.baranac.checks.CombatBypassCheck;
+ import com.baranac.checks.CombatRateCheck;
+ import com.baranac.checks.UnifiedDetectionEngine;
+ import net.minecraft.entity.Entity;
+@@ -19,6 +20,7 @@
+     private void baranac$recordProcessedAttack(Entity target, CallbackInfo ci) {
+         ServerPlayerEntity player = (ServerPlayerEntity) (Object) this;
+         CombatRateCheck.recordAttack(player, target);
++        CombatBypassCheck.recordAttack(player, target);
+         UnifiedDetectionEngine.recordAttack(player, target);
+     }
+ }
+diff -ruN orig/src/test/java/com/baranac/checks/GroundTransitionPolicyTest.java fixed/src/test/java/com/baranac/checks/GroundTransitionPolicyTest.java
+--- orig/src/test/java/com/baranac/checks/GroundTransitionPolicyTest.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/test/java/com/baranac/checks/GroundTransitionPolicyTest.java	2026-12-14 11:32:05.877352217 +0000
+@@ -0,0 +1,40 @@
++package com.baranac.checks;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class GroundTransitionPolicyTest {
++    @Test
++    void realJumpEarnsGraceAndMatchingLandingToo() {
++        assertTrue(GroundTransitionPolicy.graceAllowed(true, false, 0.42D, false, true));
++        assertTrue(GroundTransitionPolicy.graceAllowed(false, true, -0.15D, true, true));
++    }
++
++    @Test
++    void walkingOffAnEdgeIsALegitimateTakeoff() {
++        assertTrue(GroundTransitionPolicy.graceAllowed(true, false, -0.08D, false, true));
++    }
++
++    @Test
++    void flippingTheFlagWhileStandingOnSolidGroundEarnsNothing() {
++        // Claims "air" although supported and not rising.
++        assertFalse(GroundTransitionPolicy.graceAllowed(true, false, 0.0D, true, true));
++        // ...and the matching "landing" is rejected because the takeoff was bogus.
++        boolean startValid = GroundTransitionPolicy.takeoffValid(0.0D, true);
++        assertFalse(startValid);
++        assertFalse(GroundTransitionPolicy.graceAllowed(false, true, 0.0D, true, startValid));
++    }
++
++    @Test
++    void landingNeedsSupportAndDownwardArrival() {
++        assertFalse(GroundTransitionPolicy.graceAllowed(false, true, -0.2D, false, true));
++        assertFalse(GroundTransitionPolicy.graceAllowed(false, true, 0.30D, true, true));
++    }
++
++    @Test
++    void unchangedFlagNeverGrantsGrace() {
++        assertFalse(GroundTransitionPolicy.graceAllowed(true, true, 0.42D, true, true));
++        assertFalse(GroundTransitionPolicy.graceAllowed(false, false, -0.2D, false, true));
++    }
++}
+diff -ruN orig/src/test/java/com/baranac/checks/InputConsistencyPolicyTest.java fixed/src/test/java/com/baranac/checks/InputConsistencyPolicyTest.java
+--- orig/src/test/java/com/baranac/checks/InputConsistencyPolicyTest.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/test/java/com/baranac/checks/InputConsistencyPolicyTest.java	2026-12-20 12:02:33.294153357 +0000
+@@ -0,0 +1,35 @@
++package com.baranac.checks;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class InputConsistencyPolicyTest {
++    @Test
++    void sprintingWhileStrafingOrBackpedallingIsOmniSprint() {
++        assertTrue(InputConsistencyPolicy.omniSprint(true, false, false, true, false, 0.25D));
++        assertTrue(InputConsistencyPolicy.omniSprint(true, false, true, false, false, 0.25D));
++    }
++
++    @Test
++    void forwardSprintAndForwardDiagonalsAreLegit() {
++        assertFalse(InputConsistencyPolicy.omniSprint(true, true, false, false, false, 0.28D));
++        assertFalse(InputConsistencyPolicy.omniSprint(true, true, false, true, false, 0.28D));
++        assertFalse(InputConsistencyPolicy.omniSprint(true, true, false, false, true, 0.28D));
++    }
++
++    @Test
++    void notSprintingStandingStillOrReleasedKeysAreNotJudged() {
++        assertFalse(InputConsistencyPolicy.omniSprint(false, false, false, true, false, 0.25D));
++        assertFalse(InputConsistencyPolicy.omniSprint(true, false, false, true, false, 0.01D));
++        assertFalse(InputConsistencyPolicy.omniSprint(true, false, false, false, false, 0.25D));
++    }
++
++    @Test
++    void movementKeysWithAnOpenContainerAreInventoryMove() {
++        assertTrue(InputConsistencyPolicy.inventoryMove(true, true, false, false, false, 0.2D));
++        assertFalse(InputConsistencyPolicy.inventoryMove(false, true, false, false, false, 0.2D));
++        assertFalse(InputConsistencyPolicy.inventoryMove(true, false, false, false, false, 0.2D));
++        assertFalse(InputConsistencyPolicy.inventoryMove(true, true, false, false, false, 0.0D));
++    }
++}
+diff -ruN orig/src/test/java/com/baranac/checks/MovementPhysicsModelTest.java fixed/src/test/java/com/baranac/checks/MovementPhysicsModelTest.java
+--- orig/src/test/java/com/baranac/checks/MovementPhysicsModelTest.java	2026-12-13 20:50:23.687976736 +0000
++++ fixed/src/test/java/com/baranac/checks/MovementPhysicsModelTest.java	2026-12-13 20:50:33.184873171 +0000
+@@ -14,7 +14,17 @@
+ 
+         assertEquals(1.0D, Math.hypot(direction.x, direction.z), 1.0E-9D);
+         assertEquals(1.0D / Math.sqrt(2.0D), direction.z, 1.0E-9D);
+-        assertEquals(1.0D / Math.sqrt(2.0D), direction.x, 1.0E-9D);
++        // Facing south (+Z) the player's right hand points west (-X).
++        assertEquals(-1.0D / Math.sqrt(2.0D), direction.x, 1.0E-9D);
++    }
++
++    @Test
++    void leftStrafeMovesTowardEastWhenFacingSouth() {
++        PlayerInput left = new PlayerInput(false, false, true, false, false, false, false);
++        Vec3d direction = MovementPhysicsModel.inputDirection(left, 0.0F);
++
++        assertEquals(1.0D, direction.x, 1.0E-9D);
++        assertEquals(0.0D, direction.z, 1.0E-9D);
+     }
+ 
+     @Test
+diff -ruN orig/src/test/java/com/baranac/checks/NoSlowPolicyTest.java fixed/src/test/java/com/baranac/checks/NoSlowPolicyTest.java
+--- orig/src/test/java/com/baranac/checks/NoSlowPolicyTest.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/test/java/com/baranac/checks/NoSlowPolicyTest.java	2026-12-20 11:59:53.963451269 +0000
+@@ -0,0 +1,67 @@
++package com.baranac.checks;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class NoSlowPolicyTest {
++    // Vanilla ground walk: movement attribute 0.1 on stone, item use scales input to 20%.
++    private static final double SLOWED_ACCELERATION = 0.10D * 0.20D;
++    private static final double STONE_DRAG = 0.6D * 0.91D;
++
++    @Test
++    void legitSlowedWalkingStaysBelowTheLimit() {
++        double steady = NoSlowPolicy.steadyDisplacement(SLOWED_ACCELERATION, STONE_DRAG);
++        assertFalse(NoSlowPolicy.outlier(true, 20, steady, steady, STONE_DRAG, 1, 0.02D, 1.0D, false));
++    }
++
++    @Test
++    void ignoringTheSlowdownIsCaught() {
++        double steady = NoSlowPolicy.steadyDisplacement(SLOWED_ACCELERATION, STONE_DRAG);
++        double normalWalk = 0.2158D;
++        assertTrue(NoSlowPolicy.outlier(true, 20, normalWalk, steady, STONE_DRAG, 1, 0.02D, 1.0D, false));
++    }
++
++    @Test
++    void firstTicksOfItemUseAreIgnoredBecauseMomentumCarriesOver() {
++        double steady = NoSlowPolicy.steadyDisplacement(SLOWED_ACCELERATION, STONE_DRAG);
++        assertFalse(NoSlowPolicy.outlier(true, 2, 0.2158D, steady, STONE_DRAG, 1, 0.02D, 1.0D, false));
++    }
++
++    @Test
++    void notUsingAnItemOrActiveGraceNeverFlags() {
++        double steady = NoSlowPolicy.steadyDisplacement(SLOWED_ACCELERATION, STONE_DRAG);
++        assertFalse(NoSlowPolicy.outlier(false, 20, 0.5D, steady, STONE_DRAG, 1, 0.02D, 1.0D, false));
++        assertFalse(NoSlowPolicy.outlier(true, 20, 0.5D, steady, STONE_DRAG, 1, 0.02D, 1.0D, true));
++    }
++
++    @Test
++    void iceSteadyStateDoesNotFalselyFlagAndStillCatchesIgnoredSlowdown() {
++        // Vanilla ground acceleration is scaled by 0.216 / slipperiness^3 and drag by 0.91 * slipperiness.
++        double iceDrag = 0.98D * 0.91D;
++        double iceAcceleration = 0.10D * 0.20D * 0.216D / (0.98D * 0.98D * 0.98D);
++        double steadyIce = NoSlowPolicy.steadyDisplacement(iceAcceleration, iceDrag);
++        assertTrue(steadyIce > 0.0D);
++        assertFalse(NoSlowPolicy.outlier(true, 40, steadyIce, steadyIce, iceDrag, 1, 0.02D, 1.0D, false));
++        assertTrue(NoSlowPolicy.outlier(true, 40, 0.30D, steadyIce, iceDrag, 1, 0.02D, 1.0D, false));
++    }
++
++    @Test
++    void slipperySurfacesNeedLongerBeforeMomentumHasDecayed() {
++        double steadyStone = NoSlowPolicy.steadyDisplacement(SLOWED_ACCELERATION, STONE_DRAG);
++        double iceDrag = 0.98D * 0.91D;
++        double steadyIce = NoSlowPolicy.steadyDisplacement(0.10D * 0.20D * 0.216D / (0.98D * 0.98D * 0.98D), iceDrag);
++        assertTrue(NoSlowPolicy.settlingTicks(steadyIce, iceDrag) > NoSlowPolicy.settlingTicks(steadyStone, STONE_DRAG));
++        // 8 ticks into eating on ice, leftover sprint momentum must not be judged.
++        assertFalse(NoSlowPolicy.outlier(true, 8, 0.15D, steadyIce, iceDrag, 1, 0.02D, 1.0D, false));
++    }
++
++    @Test
++    void multiTickSamplesScaleTheLimit() {
++        double steady = NoSlowPolicy.steadyDisplacement(SLOWED_ACCELERATION, STONE_DRAG);
++        // Honest slowed walking over a 3-tick packet gap must not be flagged.
++        assertFalse(NoSlowPolicy.outlier(true, 20, steady * 3.0D, steady, STONE_DRAG, 3, 0.06D, 1.0D, false));
++        // Full-speed walking over the same gap still is.
++        assertTrue(NoSlowPolicy.outlier(true, 20, 0.2158D * 3.0D, steady, STONE_DRAG, 3, 0.06D, 1.0D, false));
++    }
++}
+diff -ruN orig/src/test/java/com/baranac/checks/NoWebEvidencePolicyTest.java fixed/src/test/java/com/baranac/checks/NoWebEvidencePolicyTest.java
+--- orig/src/test/java/com/baranac/checks/NoWebEvidencePolicyTest.java	2026-12-13 20:50:23.687986444 +0000
++++ fixed/src/test/java/com/baranac/checks/NoWebEvidencePolicyTest.java	2026-12-14 11:32:05.893128530 +0000
+@@ -40,4 +40,14 @@
+         assertTrue(NoWebEvidencePolicy.shouldFlag(
+                 false, true, true, true, 2, 0.25D, 0.30D, 0.05D, false));
+     }
++
++    @Test
++    void verticalWebEscapeIsOnlyJudgedOnACleanSampleAfterSeveralWebTicks() {
++        assertTrue(NoWebEvidencePolicy.verticalViolation(true, true, 5, 1, 0.45D, false));
++        assertFalse(NoWebEvidencePolicy.verticalViolation(true, true, 2, 1, 0.45D, false));   // entry
++        assertFalse(NoWebEvidencePolicy.verticalViolation(true, true, 5, 2, 0.45D, false));   // packet gap
++        assertFalse(NoWebEvidencePolicy.verticalViolation(true, false, 5, 1, 0.45D, false));  // just entered
++        assertFalse(NoWebEvidencePolicy.verticalViolation(true, true, 5, 1, 0.02D, false));   // vanilla slow
++        assertFalse(NoWebEvidencePolicy.verticalViolation(true, true, 5, 1, 0.45D, true));    // knockback
++    }
+ }
+diff -ruN orig/src/test/java/com/baranac/checks/PacketCritPolicyTest.java fixed/src/test/java/com/baranac/checks/PacketCritPolicyTest.java
+--- orig/src/test/java/com/baranac/checks/PacketCritPolicyTest.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/test/java/com/baranac/checks/PacketCritPolicyTest.java	2026-12-20 12:02:33.294922785 +0000
+@@ -0,0 +1,129 @@
++package com.baranac.checks;
++
++import org.junit.jupiter.api.Test;
++
++import java.util.ArrayList;
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class PacketCritPolicyTest {
++    private static final long TICK = 50_000_000L;
++
++    private static PacketCritPolicy.Move move(double y, long nanos) {
++        return new PacketCritPolicy.Move(10.5D, y, -3.25D, false, nanos);
++    }
++
++    @Test
++    void meteorStylePacketBurstIsAMicroHop() {
++        long t = 10 * TICK;
++        List<PacketCritPolicy.Move> moves = new ArrayList<>();
++        moves.add(new PacketCritPolicy.Move(10.4D, 64.0D, -3.0D, true, t - TICK)); // real packet
++        double base = 64.0D;
++        double[] offsets = {0.0625D, 0.0D, 0.11D, 0.1100013579D};
++        for (int i = 0; i < offsets.length; i++) moves.add(move(base + offsets[i], t + i * 100_000L));
++        assertEquals(PacketCritPolicy.Kind.MICRO_HOP, PacketCritPolicy.analyze(moves, true));
++    }
++
++    @Test
++    void grimStyleDescendingBurstIsAMicroHop() {
++        long t = 10 * TICK;
++        List<PacketCritPolicy.Move> moves = new ArrayList<>();
++        double base = 64.0D;
++        double[] offsets = {0.0625D, 0.03125D, 0.0001D};
++        for (int i = 0; i < offsets.length; i++) moves.add(move(base + offsets[i], t + i * 200_000L));
++        assertEquals(PacketCritPolicy.Kind.MICRO_HOP, PacketCritPolicy.analyze(moves, true));
++    }
++
++    @Test
++    void normalOneTickSpacedPacketsAreNeverABurst() {
++        List<PacketCritPolicy.Move> moves = new ArrayList<>();
++        double[] ys = {64.0D, 64.0625D, 64.0D, 64.11D};
++        for (int i = 0; i < ys.length; i++) moves.add(move(ys[i], i * TICK));
++        assertEquals(PacketCritPolicy.Kind.NONE, PacketCritPolicy.analyze(moves, true));
++    }
++
++    @Test
++    void lagBurstOfARealJumpIsNotACritPacket() {
++        // Jump in place delivered in one lag burst: large, physics-shaped steps, never rises then drops 0.9.
++        long t = 10 * TICK;
++        double[] ys = {64.42D, 64.7532D, 65.0D, 65.1664D};
++        List<PacketCritPolicy.Move> moves = new ArrayList<>();
++        for (int i = 0; i < ys.length; i++) moves.add(move(ys[i], t + i * 100_000L));
++        assertEquals(PacketCritPolicy.Kind.NONE, PacketCritPolicy.analyze(moves, true));
++    }
++
++    @Test
++    void microBurstHighInTheAirIsIgnored() {
++        long t = 10 * TICK;
++        List<PacketCritPolicy.Move> moves = new ArrayList<>();
++        double[] ys = {70.0248D, 70.0D, 69.99D};
++        for (int i = 0; i < ys.length; i++) moves.add(move(ys[i], t + i * 100_000L));
++        assertEquals(PacketCritPolicy.Kind.NONE, PacketCritPolicy.analyze(moves, false));
++    }
++
++    @Test
++    void maceHeightSpoofIsCaughtEvenAwayFromTheGround() {
++        long t = 10 * TICK;
++        List<PacketCritPolicy.Move> moves = new ArrayList<>();
++        moves.add(move(64.0D, t));
++        moves.add(move(65.501D, t + 100_000L));
++        moves.add(move(64.0D, t + 200_000L));
++        assertEquals(PacketCritPolicy.Kind.HEIGHT_SPOOF, PacketCritPolicy.analyze(moves, false));
++    }
++
++    @Test
++    void differentHorizontalPositionBreaksTheBurst() {
++        long t = 10 * TICK;
++        List<PacketCritPolicy.Move> moves = new ArrayList<>();
++        moves.add(new PacketCritPolicy.Move(10.0D, 64.0625D, 0.0D, false, t));
++        moves.add(new PacketCritPolicy.Move(10.3D, 64.03D, 0.0D, false, t + 100_000L));
++        moves.add(new PacketCritPolicy.Move(10.6D, 64.0001D, 0.0D, false, t + 200_000L));
++        assertEquals(PacketCritPolicy.Kind.NONE, PacketCritPolicy.analyze(moves, true));
++    }
++
++    @Test
++    void tooFewPacketsAreNotEnough() {
++        List<PacketCritPolicy.Move> one = new ArrayList<>();
++        one.add(move(64.0D, 0L));
++        assertEquals(PacketCritPolicy.Kind.NONE, PacketCritPolicy.analyze(one, true));
++        assertEquals(PacketCritPolicy.Kind.NONE, PacketCritPolicy.analyze(null, true));
++    }
++
++    @Test
++    void teleportAuraBurstIsDetectedButNormalSprintIsNot() {
++        long t = 10 * TICK;
++        List<PacketCritPolicy.Move> tp = new ArrayList<>();
++        tp.add(new PacketCritPolicy.Move(0.0D, 64.0D, 0.0D, true, t));
++        tp.add(new PacketCritPolicy.Move(6.0D, 64.0D, 0.0D, true, t + 200_000L));
++        tp.add(new PacketCritPolicy.Move(12.0D, 64.0D, 0.0D, true, t + 400_000L));
++        assertTrue(PacketCritPolicy.teleportBurst(tp));
++
++        // A lag burst of ordinary sprinting: many packets, ~0.3 apart.
++        List<PacketCritPolicy.Move> lag = new ArrayList<>();
++        for (int i = 0; i < 8; i++) lag.add(new PacketCritPolicy.Move(i * 0.3D, 64.0D, 0.0D, true, t + i * 100_000L));
++        assertFalse(PacketCritPolicy.teleportBurst(lag));
++
++        // Far apart in position but a whole tick apart in time: ordinary movement/teleport confirm.
++        List<PacketCritPolicy.Move> spaced = new ArrayList<>();
++        spaced.add(new PacketCritPolicy.Move(0.0D, 64.0D, 0.0D, true, t));
++        spaced.add(new PacketCritPolicy.Move(6.0D, 64.0D, 0.0D, true, t + TICK));
++        assertFalse(PacketCritPolicy.teleportBurst(spaced));
++    }
++
++    @Test
++    void blinkReleaseNeedsManyBackToBackWalkingPackets() {
++        long t = 10 * TICK;
++        List<PacketCritPolicy.Move> blink = new ArrayList<>();
++        for (int i = 0; i < 8; i++) blink.add(new PacketCritPolicy.Move(i * 0.28D, 64.0D, 0.0D, true, t + i * 500_000L));
++        assertTrue(PacketCritPolicy.blinkRelease(blink));
++
++        List<PacketCritPolicy.Move> normal = new ArrayList<>();
++        for (int i = 0; i < 8; i++) normal.add(new PacketCritPolicy.Move(i * 0.28D, 64.0D, 0.0D, true, t + i * TICK));
++        assertFalse(PacketCritPolicy.blinkRelease(normal));
++
++        List<PacketCritPolicy.Move> shortBurst = new ArrayList<>();
++        for (int i = 0; i < 3; i++) shortBurst.add(new PacketCritPolicy.Move(i * 0.28D, 64.0D, 0.0D, true, t + i * 500_000L));
++        assertFalse(PacketCritPolicy.blinkRelease(shortBurst));
++    }
++}
+diff -ruN orig/src/test/java/com/baranac/checks/RotationSnapPolicyTest.java fixed/src/test/java/com/baranac/checks/RotationSnapPolicyTest.java
+--- orig/src/test/java/com/baranac/checks/RotationSnapPolicyTest.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/test/java/com/baranac/checks/RotationSnapPolicyTest.java	2026-12-16 19:40:48.519621838 +0000
+@@ -0,0 +1,37 @@
++package com.baranac.checks;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class RotationSnapPolicyTest {
++    @Test
++    void angleBetweenMatchesKnownDirections() {
++        assertEquals(0.0D, RotationSnapPolicy.angleBetween(0f, 0f, 0f, 0f), 1.0E-6D);
++        assertEquals(90.0D, RotationSnapPolicy.angleBetween(0f, 0f, 90f, 0f), 1.0E-6D);
++        assertEquals(180.0D, RotationSnapPolicy.angleBetween(0f, 0f, 180f, 0f), 1.0E-6D);
++        assertEquals(45.0D, RotationSnapPolicy.angleBetween(30f, 0f, 30f, 45f), 1.0E-6D);
++        // Wrap-around: 350 degrees and 10 degrees are only 20 degrees apart.
++        assertEquals(20.0D, RotationSnapPolicy.angleBetween(350f, 0f, 10f, 0f), 1.0E-6D);
++    }
++
++    @Test
++    void snapOntoTargetAndBackIsDetected() {
++        double snap = RotationSnapPolicy.angleBetween(10f, 5f, 95f, 12f);
++        double back = RotationSnapPolicy.angleBetween(10f, 5f, 12f, 5f);
++        assertTrue(RotationSnapPolicy.snapAndReturn(snap, back));
++    }
++
++    @Test
++    void trackingATargetAndStayingOnItIsNotASnapBack() {
++        double snap = RotationSnapPolicy.angleBetween(10f, 5f, 95f, 12f);
++        double stayed = RotationSnapPolicy.angleBetween(10f, 5f, 96f, 12f);
++        assertFalse(RotationSnapPolicy.snapAndReturn(snap, stayed));
++    }
++
++    @Test
++    void smallAdjustmentsAreNeverASnap() {
++        double snap = RotationSnapPolicy.angleBetween(10f, 5f, 30f, 5f);
++        assertFalse(RotationSnapPolicy.snapAndReturn(snap, 0.0D));
++    }
++}
+diff -ruN orig/src/test/java/com/baranac/checks/SpeedEnvelopePolicyTest.java fixed/src/test/java/com/baranac/checks/SpeedEnvelopePolicyTest.java
+--- orig/src/test/java/com/baranac/checks/SpeedEnvelopePolicyTest.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/test/java/com/baranac/checks/SpeedEnvelopePolicyTest.java	2026-12-18 12:06:37.858425274 +0000
+@@ -0,0 +1,21 @@
++package com.baranac.checks;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class SpeedEnvelopePolicyTest {
++    @Test
++    void vanillaSwimmingAndGlidingStayInsideTheEnvelope() {
++        assertFalse(SpeedEnvelopePolicy.waterExcess(0.30D, false));
++        assertFalse(SpeedEnvelopePolicy.waterExcess(0.55D, true));
++        assertFalse(SpeedEnvelopePolicy.elytraExcess(3.5D));
++    }
++
++    @Test
++    void blatantWaterAndElytraSpeedIsFlagged() {
++        assertTrue(SpeedEnvelopePolicy.waterExcess(0.90D, false));
++        assertTrue(SpeedEnvelopePolicy.waterExcess(1.40D, true));
++        assertTrue(SpeedEnvelopePolicy.elytraExcess(7.5D));
++    }
++}
+diff -ruN orig/src/test/java/com/baranac/checks/VelocityResponsePolicyTest.java fixed/src/test/java/com/baranac/checks/VelocityResponsePolicyTest.java
+--- orig/src/test/java/com/baranac/checks/VelocityResponsePolicyTest.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/test/java/com/baranac/checks/VelocityResponsePolicyTest.java	2026-12-20 17:55:49.503335746 +0000
+@@ -0,0 +1,67 @@
++package com.baranac.checks;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class VelocityResponsePolicyTest {
++    @Test
++    void cancelledKnockbackIsIgnored() {
++        assertTrue(VelocityResponsePolicy.ignored(0.40D, 0.02D));
++    }
++
++    @Test
++    void halvedKnockbackIsStillIgnored() {
++        assertTrue(VelocityResponsePolicy.ignored(0.40D, 0.18D));
++    }
++
++    @Test
++    void honestKnockbackCoversTheDistance() {
++        // First tick alone moves ~|v|, friction adds more over the next ticks.
++        assertFalse(VelocityResponsePolicy.ignored(0.40D, 0.40D));
++        assertFalse(VelocityResponsePolicy.ignored(0.40D, 0.85D));
++    }
++
++    @Test
++    void tinyPushesAreNotMeasured() {
++        assertFalse(VelocityResponsePolicy.ignored(0.10D, 0.0D));
++    }
++
++    @Test
++    void windowResolvesOnEnoughMovementOrTimeout() {
++        assertTrue(VelocityResponsePolicy.resolved(0.40D, 0.30D, 2));
++        assertFalse(VelocityResponsePolicy.resolved(0.40D, 0.05D, 4));
++        assertTrue(VelocityResponsePolicy.resolved(0.40D, 0.05D, VelocityResponsePolicy.WINDOW_TICKS));
++    }
++
++    @Test
++    void randomFailRateCheatsStillTripTheSlidingWindow() {
++        // "SmartFail": the module follows roughly every second push; 5 of 12 ignored.
++        assertTrue(VelocityResponsePolicy.windowSuspicious(5, 12));
++        assertTrue(VelocityResponsePolicy.windowSuspicious(4, 10));
++    }
++
++    @Test
++    void occasionalBlockedPushesOfALegitPlayerDoNot() {
++        assertFalse(VelocityResponsePolicy.windowSuspicious(1, 12));
++        assertFalse(VelocityResponsePolicy.windowSuspicious(2, 12));
++        // Too little history to judge.
++        assertFalse(VelocityResponsePolicy.windowSuspicious(4, 5));
++    }
++
++    @Test
++    void redirectedKnockbackKeepsTheMagnitudeButLosesTheDirection() {
++        // Pushed +X, player ends up moving -X / +Z with full distance.
++        assertTrue(VelocityResponsePolicy.redirected(0.40D, 0.0D, -0.80D, 0.0D));
++        assertTrue(VelocityResponsePolicy.redirected(0.40D, 0.0D, 0.05D, 0.80D));
++    }
++
++    @Test
++    void honestKnockbackFollowsThePushedDirection() {
++        assertFalse(VelocityResponsePolicy.redirected(0.40D, 0.0D, 0.90D, 0.10D));
++        // Player holds a key sideways: still dominated by the push.
++        assertFalse(VelocityResponsePolicy.redirected(0.40D, 0.0D, 0.70D, 0.30D));
++        // Cancelled push is handled by ignored(), not here.
++        assertFalse(VelocityResponsePolicy.redirected(0.40D, 0.0D, 0.02D, 0.01D));
++    }
++}
+diff -ruN orig/src/test/java/com/baranac/checks/VerticalMovementPolicyTest.java fixed/src/test/java/com/baranac/checks/VerticalMovementPolicyTest.java
+--- orig/src/test/java/com/baranac/checks/VerticalMovementPolicyTest.java	1970-01-01 00:00:00.000000000 +0000
++++ fixed/src/test/java/com/baranac/checks/VerticalMovementPolicyTest.java	2026-12-20 17:55:49.505360558 +0000
+@@ -0,0 +1,89 @@
++package com.baranac.checks;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class VerticalMovementPolicyTest {
++    /** Vanilla free fall: dy[n+1] = (dy[n] - 0.08) * 0.98. */
++    private static double fall(double dy) { return VerticalMovementPolicy.predictedDelta(dy); }
++
++    @Test
++    void honestFreeFallNeverTriggersAnyVerticalRule() {
++        double dy = 0.0D;
++        for (int tick = 1; tick <= 60; tick++) {
++            double last = dy;
++            dy = fall(dy);
++            assertFalse(VerticalMovementPolicy.hover(tick + 6, dy, last), "hover @" + tick);
++            assertFalse(VerticalMovementPolicy.ascent(tick + 6, dy, last), "ascent @" + tick);
++            assertFalse(VerticalMovementPolicy.slowFall(tick + 8, dy, last), "slowFall @" + tick);
++        }
++    }
++
++    @Test
++    void honestJumpArcNeverTriggersAnyVerticalRule() {
++        double dy = 0.42D;
++        for (int tick = 1; tick <= 20; tick++) {
++            double last = dy;
++            dy = fall(dy);
++            assertFalse(VerticalMovementPolicy.hover(tick + 6, dy, last), "hover @" + tick);
++            assertFalse(VerticalMovementPolicy.ascent(tick + 6, dy, last), "ascent @" + tick);
++        }
++    }
++
++    @Test
++    void hoveringInPlaceIsDetected() {
++        assertTrue(VerticalMovementPolicy.hover(10, 0.0D, 0.0D));
++        assertTrue(VerticalMovementPolicy.hover(10, 0.0D, -0.0784D));
++        assertFalse(VerticalMovementPolicy.hover(3, 0.0D, 0.0D));
++    }
++
++    @Test
++    void constantAscentIsDetected() {
++        assertTrue(VerticalMovementPolicy.ascent(10, 0.30D, 0.30D));
++    }
++
++    @Test
++    void glidingDownSlowlyAfterAFastFallIsDetected() {
++        double last = -1.2D;
++        assertTrue(VerticalMovementPolicy.slowFall(12, -0.40D, last));
++        assertFalse(VerticalMovementPolicy.slowFall(12, fall(last), last));
++        // A lag tick without a position packet (dy = 0) is hover territory, never slow-fall.
++        assertFalse(VerticalMovementPolicy.slowFall(12, 0.0D, last));
++    }
++
++    @Test
++    void highJumpScalesWithJumpBoost() {
++        assertFalse(VerticalMovementPolicy.launch(true, true, 0.42D, -1));
++        assertFalse(VerticalMovementPolicy.launch(true, true, 0.60D, -1));   // jump + step-up
++        assertTrue(VerticalMovementPolicy.launch(true, true, 1.00D, -1));
++        assertFalse(VerticalMovementPolicy.launch(true, true, 0.42D + 0.1D * 3, 2)); // Jump Boost III
++        assertTrue(VerticalMovementPolicy.launch(true, true, 1.50D, 2));
++        assertFalse(VerticalMovementPolicy.launch(false, true, 1.50D, -1));
++    }
++
++    @Test
++    void waterSurfaceWalkNeedsEveryConditionAtOnce() {
++        assertTrue(VerticalMovementPolicy.waterSurfaceWalk(true, false, false, 0.2D, 0.0D));
++        assertFalse(VerticalMovementPolicy.waterSurfaceWalk(true, true, false, 0.2D, 0.0D));   // swimming
++        assertFalse(VerticalMovementPolicy.waterSurfaceWalk(true, false, true, 0.2D, 0.0D));   // lily pad / ice
++        assertFalse(VerticalMovementPolicy.waterSurfaceWalk(true, false, false, 0.2D, -0.3D)); // falling in
++        assertFalse(VerticalMovementPolicy.waterSurfaceWalk(true, false, false, 0.0D, 0.0D));  // standing still
++        assertFalse(VerticalMovementPolicy.waterSurfaceWalk(false, false, false, 0.2D, 0.0D));
++    }
++
++    @Test
++    void ghostGroundOnlyWhenClaimedWithoutSupport() {
++        assertTrue(VerticalMovementPolicy.ghostGround(true, false));
++        assertFalse(VerticalMovementPolicy.ghostGround(true, true));
++        assertFalse(VerticalMovementPolicy.ghostGround(false, false));
++    }
++
++    @Test
++    void airJumpNeedsAFakeGroundClaimFollowedByARise() {
++        assertTrue(VerticalMovementPolicy.airJump(true, false, 0.42D));
++        assertFalse(VerticalMovementPolicy.airJump(true, true, 0.42D));    // real ground
++        assertFalse(VerticalMovementPolicy.airJump(false, false, 0.42D));  // no ground claim
++        assertFalse(VerticalMovementPolicy.airJump(true, false, 0.05D));   // no jump impulse
++    }
++}
