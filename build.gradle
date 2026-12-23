@@ -535,8 +535,8 @@ tasks.register('verifyReleaseVersion') {
                     || !movementPredictorSource.contains('prediction.endingVelocity()')
                     || !movementPredictorSource.contains('state.lastSafePosition')
                     || !movementPredictorSource.contains('SPEED_SAMPLES_REQUIRED = 2')
-                    || !movementEngineSource.contains('(flyReport || speedReport || wallReport || noWebReport)')
-                    || !movementEngineSource.contains('PacketPredictor(Speed/Spider/NoWeb)')) {
+                    || !movementEngineSource.contains('flyReport || speedReport || wallReport || noWebReport')
+                    || !movementEngineSource.contains('PacketPredictor(Speed/NoSlow/Spider/NoWeb)')) {
                 throw new GradleException('Packet-driven Speed/Spider/NoWeb predictor, potion-aware attribute model or packet hooks are incomplete.')
             }
             def noticeEntry = jarFile.getEntry('META-INF/THIRD_PARTY_NOTICES.md')
