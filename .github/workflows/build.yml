@@ -125,7 +125,7 @@ jobs:
           set -euo pipefail
           MOD_VERSION="$(sed -n 's/^mod_version=//p' gradle.properties | head -n 1)"
           test -n "${MOD_VERSION}"
-          TAG="v${MOD_VERSION}"
+          TAG="v${MOD_VERSION}-build.${GITHUB_RUN_NUMBER}"
           gh release create "${TAG}" \
             build/libs/BaranAC-*.jar \
             build/distributions/GrimAC-2.3.75-2771209-source.zip \
