@@ -1,35 +1,31 @@
-# BaranAC Alpha.43 Build Checkpoint
+# BaranAC Alpha.44 Engineering Checkpoint
 
 - Repository: brnxbaranggpubg-ux/baranAC
-- Base branch: main (left unchanged)
 - Working branch: polycode/alpha43-build-20261226
-- Target: Minecraft Java 1.21.4, Fabric Loader 0.16.10, Java 21
-- Expected version: 0.1.0-alpha.43
-- Expected JAR: build/libs/BaranAC-0.1.0-alpha.43.jar
-- Build tool: Gradle 8.12.1 (README specifies this version; no wrapper is present on main)
-- User delivery: download the verified JAR only; do not create a GitHub Release or publish a release asset.
+- Base artifact: BaranAC-0.1.0-alpha.43.jar
+- Base JAR SHA-256: 266e9cb6e4ab9225700a7d3392c74a1cc5116cf37c2ef7ae3335b60bca2fdb3e
+- Base JAR size: 12,490,636 bytes
+- Target: Minecraft Java 1.21.4 / Fabric Loader 0.16.10 / Java 21
+- Build: Gradle 8.12.1
+- New version: 0.1.0-alpha.44
+- Delivery: private chat artifact only; no GitHub Release.
 
-## Plan
+## Implemented locally
+- Added MiningTimingPolicy and regression tests.
+- Added FastBreakCheck with vanilla mining-speed estimate, packet-arrival timing, and repeated evidence threshold.
+- Added NukerCheck with a separate accepted-break burst detector and a higher same-tick threshold.
+- Refactored WorldMiningCheck into an event router.
+- Added persistent config and /baranac fastbreak on|off, /baranac mining on|off controls.
+- Bumped project version to Alpha.44 and added release notes.
 
-1. Stage the user-provided Alpha.43 patch on an isolated branch — In progress.
-2. Run git apply --check and apply the patch — Pending CI.
-3. Run Gradle clean build with JDK 21 / Gradle 8.12.1 — Pending CI.
-4. Diagnose and repair actionable failures without weakening checks — Pending.
-5. Inspect test reports and verify the JAR archive, metadata, version and required contents — Pending.
-6. Retrieve the actual workflow artifact and deliver it privately in chat — Pending.
+## Completed verification
+- Alpha.44 incremental patch generated from the delivered Alpha.43 source.
+- Patch dry-run and application passed against a clean Alpha.43 source copy.
+- Compressed patch pipeline passed.
+- Pure MiningTimingPolicy javac smoke checks passed.
 
-## Acceptance criteria
-
-- The patch applies cleanly to the selected Alpha.42 baseline.
-- Gradle build and configured JUnit tests complete successfully.
-- The output is the Alpha.43 JAR for Minecraft 1.21.4 / Fabric, not an older artifact.
-- JAR integrity and metadata checks pass.
-- No GitHub Release is created and no release is published.
-
-## Current evidence
-
-- Repository permissions confirm push access.
-- Main branch gradle.properties reports 0.1.0-alpha.42.
-- README specifies JDK 21 and Gradle 8.12.1.
-- The repository does not contain a Gradle wrapper at gradle/wrapper/gradle-wrapper.properties.
-- User-supplied patch is staged as .polycode/incoming-alpha43.patch.
+## Pending
+- GitHub Actions Gradle clean build and full JUnit execution.
+- Alpha.44 JAR metadata/integrity verification.
+- Minecraft server runtime launch/gameplay test; not yet run.
+- Retrieve and deliver the exact Alpha.44 JAR artifact.
