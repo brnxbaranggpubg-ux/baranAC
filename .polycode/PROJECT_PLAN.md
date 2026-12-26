@@ -1,40 +1,40 @@
-# BaranAC Alpha.44 — Review and Engineering Plan
+# Alpha.46 — NevaWare coverage expansion plan
 
 ## Goal
-Review the delivered Alpha.43 JAR and source, correct confirmed mining-detection weaknesses, add independently testable Anti-FastBreak and Nuker detectors, and deliver a privately downloadable Alpha.44 JAR.
+Review NevaWare 1.7's 172 direct module subclasses individually, map server-observable behavior to BaranAC, and safely close high-value coverage gaps.
 
-## Compatibility and delivery constraints
-- Minecraft Java 1.21.4; Fabric Loader 0.16.10; Java 21; Gradle 8.12.1.
-- Mod id: baranac.
-- No GitHub Release or public release asset; deliver the JAR in chat only.
+## Target and constraints
+- Minecraft Java 1.21.4
+- Fabric Loader 0.16.10
+- Java 21 / Gradle 8.12.1
+- BaranAC server-only; all evidence enters UnifiedDetectionEngine.
+- Automatic ban remains disabled by default.
+- NevaWare input SHA-256: 58603ad303d9dc38a01daf22eae1df34d63420ad8e8307f8f6d3899355054c30
 
-## Confirmed Alpha.43 findings
-- JAR integrity and Fabric metadata were readable; the artifact contains nested Fabric API and GrimAC JARs.
-- FastBreak relied on a raw 14-break/1.5-second threshold without normalizing for block hardness, tool effectiveness, or mining effects.
-- Nuker treated three distinct accepted breaks in one world tick as a burst; a lag-compressed tick could produce weak evidence.
-- Mining timing and area-burst telemetry were coupled in one provider.
+## Acceptance criteria
+1. [x] Inventory all 172 direct Module subclasses and inspect bytecode signatures/call references.
+2. [x] Separate server-observable, partially observable, and client-only behavior.
+3. [x] Add accepted item-use telemetry for crystal, anchor charge, firework, XP bottle, potion, pearl and wind-charge actions.
+4. [x] Route new evidence into the existing unified adjudication engine with conservative weights.
+5. [x] Add deterministic policy tests for rolling-window boundaries.
+6. [ ] Run Alpha.46 CI, diagnose failures, and rerun until green.
+7. [ ] Inspect JAR metadata, mixin registration, class entries, tests and checksum.
+8. [ ] Complete independent review and update module-by-module report.
+9. [ ] Complete an isolated Minecraft 1.21.4 server runtime/false-positive test if the environment supports it.
 
 ## Design
-- Calculate vanilla mining progress with Minecraft 1.21.4 BlockState.calcBlockBreakingDelta, accounting for the player's current tool and active mining effects.
-- Timestamp START/STOP packet arrival on the network thread; inspect Minecraft state only on the server thread. This prevents server tick backlog from compressing measured mining time.
-- Require three repeated impossible-duration samples within 12 seconds before submitting FastBreak evidence.
-- Split Nuker telemetry into its own detector and require five distinct accepted breaks in one world tick.
-- Route evidence through the existing unified adjudication engine; detectors do not directly punish.
+- `ItemUseTelemetryMixin` captures the held stack before and after vanilla item interaction.
+- `ItemUseTelemetryCheck` records only server-side stack consumption/transformation; packet attempts alone are ignored.
+- Per-action rolling windows use conservative thresholds and cooldowns.
+- Signals are classified into distinct evidence families and passed through PlayerViolationService → UnifiedDetectionEngine.
+- No direct cancel, kick, ban, or automatic punishment is added.
+- Pure rolling-window policy is unit-tested independently.
 
-## Stages
-1. Inspect Alpha.43 JAR metadata, contents, source, and mining event flow — Passed (static inspection).
-2. Implement FastBreak timing policy, packet/session tracking, separate Nuker provider, config toggles, commands, and tests — Implemented locally; CI pending.
-3. Generate an incremental patch on top of Alpha.43 and verify clean application — Passed locally.
-4. Run Gradle clean build and JUnit tests; inspect Alpha.44 JAR — Pending CI.
-5. Retrieve and deliver the exact Alpha.44 JAR — Pending.
+## Risks and limits
+- A high cadence can still be legitimate in unusual gameplay; item-use evidence is supporting evidence, not proof.
+- Inventory slot automation remains difficult to distinguish from legitimate vanilla actions.
+- Client-only render modules are not server-detectable.
+- Static review and CI do not replace a live runtime/false-positive test.
 
-## Verification gates
-- JUnit: normal duration, impossible duration, fast-tool exclusion, timing boundary, invalid inputs.
-- Gradle 8.12.1 / JDK 21 clean build with --rerun-tasks.
-- JAR ZIP integrity, Fabric metadata, version, required classes, nested dependencies.
-- Live Minecraft 1.21.4 Fabric server startup/gameplay test if a matching runtime is available.
-
-## Risks
-- Compile and archive checks do not prove live server behavior.
-- FastBreak remains conservative, evidence-based, and does not directly ban.
-- No changes are merged into main and no GitHub Release is created.
+## Branch
+`polycode/neva-audit-alpha46-20261226`
