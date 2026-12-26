@@ -19,10 +19,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout isolated build branch
-        uses: actions/checkout@v4
-        with:
-          ref: polycode/alpha43-build-20261226
+      - name: Download source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          echo "Building source commit ${GH_SHA}"
+          curl --fail --location --silent --show-error --retry 3 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GH_REPO}/zipball/${GH_SHA}" \
+            --output source.zip
+          mkdir source
+          unzip -q source.zip -d source
+          ROOT_DIR="$(find source -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          test -n "${ROOT_DIR}"
+          cp -a "${ROOT_DIR}/." .
+          rm -rf source source.zip
+
+      - name: Verify and apply Alpha.43 patch
+        run: |
+          set -euo pipefail
+          patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha43.patch
+          patch --batch --forward -p1 < .github/patches/baranAC-alpha43.patch
+          grep -E '^mod_version=' gradle.properties
+          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.43"
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -34,13 +57,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12.1'
-
-      - name: Verify and apply uploaded Alpha.43 patch
-        run: |
-          git apply --check -p1 .polycode/incoming-alpha43.patch
-          git apply -p1 .polycode/incoming-alpha43.patch
-          grep -E '^mod_version=' gradle.properties
-          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.43"
 
       - name: Build and run tests
         run: gradle --no-daemon clean build
