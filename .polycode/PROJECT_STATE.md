@@ -27,14 +27,15 @@
 
 ## Verification status
 - Passed: Alpha.45 patch dry-run against a clean Alpha.43 source copy.
-- Passed: Alpha.45 patch application in GitHub Actions after Alpha.43 and Alpha.44 patches (run 51995321801, patch step success).
-- Passed: closed-form recurrence independently compared against tick-by-tick math for 1, 2, 3, 20, 37 and 1,200 ticks.
-- In progress: GitHub Actions Gradle clean build and full JUnit execution (run 51995321801).
-- Pending: Alpha.45 JAR metadata/integrity check and artifact retrieval.
+- Passed: Alpha.45 patch application after Alpha.43 and Alpha.44 patches in GitHub Actions (run 51995321801).
+- Passed: independent closed-form recurrence comparison against tick-by-tick math for 1, 2, 3, 20, 37 and 1,200 ticks.
+- Failed then corrected: first Alpha.45 compile exposed a mistaken nested state type in the new teleport marker. The patch was corrected; the next CI build must verify the fix.
+- Passed separately: legacy Alpha.44 workflow build and dependency checks (run 51995399347); this is not Alpha.45 verification.
+- Pending: Alpha.45 clean build, full JUnit execution, JAR metadata/integrity check and artifact retrieval.
 - Not run: live Minecraft server runtime/gameplay test and false-positive measurement.
 
 ## Next actions
-1. Follow run 51995321801 to terminal status.
-2. Diagnose and repair any compile/test/build failures on this branch.
+1. Run the latest Alpha.45 commit through GitHub Actions.
+2. Diagnose and repair any further compile/test/build failures.
 3. Verify the exact Alpha.45 JAR and retrieve the artifact.
 4. Review the final diff and report residual coverage gaps; do not enable automatic bans by default.
