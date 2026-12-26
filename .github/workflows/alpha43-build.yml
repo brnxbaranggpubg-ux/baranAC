@@ -1,16 +1,16 @@
-name: BaranAC Alpha.44 isolated build
+name: BaranAC Alpha.45 NevaWare defensive audit build
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - polycode/alpha43-build-20261226
+      - polycode/neva-audit-alpha45-20261226
 
 permissions:
   contents: read
 
 concurrency:
-  group: baranac-alpha44-build
+  group: baranac-alpha45-build
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
           cp -a "${ROOT_DIR}/." .
           rm -rf source source.zip
 
-      - name: Verify and apply Alpha.44 patch
+      - name: Verify and apply Alpha.43, Alpha.44 and Alpha.45 patches
         run: |
           set -euo pipefail
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha43.patch
@@ -50,8 +50,11 @@ jobs:
           base64 -d .github/patches/baranAC-alpha44-part2.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
           base64 -d .github/patches/baranAC-alpha44-part3.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
           base64 -d .github/patches/baranAC-alpha44-part3.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
+          base64 -d .github/patches/baranAC-alpha45.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
+          base64 -d .github/patches/baranAC-alpha45.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
+          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.45/' gradle.properties
           grep -E '^mod_version=' gradle.properties
-          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.44"
+          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.45"
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -67,11 +70,11 @@ jobs:
       - name: Build and run tests
         run: gradle --no-daemon clean build --rerun-tasks
 
-      - name: Verify Alpha.44 JAR
+      - name: Verify Alpha.45 JAR
         shell: bash
         run: |
           set -euo pipefail
-          JAR="build/libs/BaranAC-0.1.0-alpha.44.jar"
+          JAR="build/libs/BaranAC-0.1.0-alpha.45.jar"
           test -s "$JAR"
           python3 - "$JAR" <<'PY'
           import json, sys, zipfile
@@ -90,18 +93,18 @@ jobs:
               print("version:", metadata.get("version"))
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
-              if metadata.get("version") != "0.1.0-alpha.44":
-                  raise SystemExit("JAR metadata version is not Alpha.44")
+              if metadata.get("version") != "0.1.0-alpha.45":
+                  raise SystemExit("JAR metadata version is not Alpha.45")
               if metadata.get("id") != "baranac":
                   raise SystemExit("Unexpected mod id")
           print("JAR integrity and metadata checks passed.")
           PY
 
-      - name: Upload verified Alpha.44 JAR
+      - name: Upload verified Alpha.45 JAR
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha44-jar
-          path: build/libs/BaranAC-0.1.0-alpha.44.jar
+          name: baranac-alpha45-jar
+          path: build/libs/BaranAC-0.1.0-alpha.45.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -109,7 +112,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha44-test-reports
+          name: baranac-alpha45-test-reports
           path: |
             build/reports/tests/test/
             build/test-results/test/
