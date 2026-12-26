@@ -59,7 +59,7 @@ jobs:
           gradle-version: '8.12.1'
 
       - name: Build and run tests
-        run: gradle --no-daemon clean build
+        run: gradle --no-daemon clean build --rerun-tasks
 
       - name: Verify Alpha.43 JAR
         shell: bash
