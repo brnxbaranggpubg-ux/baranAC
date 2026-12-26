@@ -39,7 +39,7 @@ jobs:
           cp -a "${ROOT_DIR}/." .
           rm -rf source source.zip
 
-      - name: Verify and apply Alpha.43, Alpha.44, Alpha.46 and Alpha.46 changes
+      - name: Verify and apply Alpha.43, Alpha.44 and Alpha.45 patches plus Alpha.46 telemetry
         run: |
           set -euo pipefail
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha43.patch
@@ -56,6 +56,13 @@ jobs:
           patch --batch --forward -p1 < .github/patches/baranAC-alpha45-fix.patch
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-guard.patch
           patch --batch --forward -p1 < .github/patches/baranAC-alpha45-guard.patch
+          python3 .github/scripts/apply-alpha46.py
+          test -s src/main/java/com/baranac/checks/ItemUseTelemetryCheck.java
+          test -s src/main/java/com/baranac/checks/ItemUseEvidencePolicy.java
+          test -s src/main/java/com/baranac/mixin/ItemUseTelemetryMixin.java
+          grep -q 'ItemUseEvidencePolicy.shouldSignal' src/main/java/com/baranac/checks/ItemUseTelemetryCheck.java
+          grep -q 'ItemUseTelemetryMixin' src/main/resources/baranac.mixins.json
+          grep -q 'crystal-item-use' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
           sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.46/' gradle.properties
           grep -E '^mod_version=' gradle.properties
           test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.46"
@@ -74,7 +81,7 @@ jobs:
       - name: Build and run tests
         run: gradle --no-daemon clean build --rerun-tasks
 
-      - name: Verify Alpha.45 JAR
+      - name: Verify Alpha.46 JAR
         shell: bash
         run: |
           set -euo pipefail
@@ -102,14 +109,14 @@ jobs:
               print("version:", metadata.get("version"))
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
-              if metadata.get("version") != "0.1.0-alpha.45":
+              if metadata.get("version") != "0.1.0-alpha.46":
                   raise SystemExit("JAR metadata version is not Alpha.46")
               if metadata.get("id") != "baranac":
                   raise SystemExit("Unexpected mod id")
           print("JAR integrity and metadata checks passed.")
           PY
 
-      - name: Upload verified Alpha.45 JAR
+      - name: Upload verified Alpha.46 JAR
         uses: actions/upload-artifact@v4
         with:
           name: baranac-alpha46-jar
