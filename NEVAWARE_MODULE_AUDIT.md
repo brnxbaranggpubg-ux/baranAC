@@ -56,3 +56,10 @@ Alpha.45 changes that trust boundary:
 - A server cannot reliably detect purely visual modules or infer intent from every legal inventory/combat action.
 - Unit tests and CI do not replace a live 1.21.4 server test with normal clients, the audited client, realistic ping/jitter, effects, ice, slime, honey, liquids, vehicles, Elytra and plugin teleports.
 - Automatic punishment should remain disabled until live false-positive measurements are collected.
+
+
+## Alpha.46 follow-up — accepted item-use coverage
+
+The module-by-module disposition is recorded in [`NEVAWARE_MODULE_DISPOSITION.md`](NEVAWARE_MODULE_DISPOSITION.md). Alpha.46 adds low-confidence telemetry for server-accepted crystal placement, respawn-anchor charging, firework use, XP bottle use, splash/lingering potion use, ender pearls and wind charges. The signal is emitted only after vanilla processing changes/consumes the authoritative held stack. It enters the unified engine as a supporting evidence family and does not directly cancel, kick or ban.
+
+This addition partially improves coverage for AutoCrystal, AutoHitCrystal, LegitCrystal, AnchorMacro, AutoAnchor, SafeAnchor, AutoExp, AutoPotion, SuperFirework, PearlCatch and related item-use behavior. It does not claim to detect intent in legal inventory clicks, long-duration food use, or client-only rendering. CI and live runtime verification remain pending until Alpha.46 completes.
