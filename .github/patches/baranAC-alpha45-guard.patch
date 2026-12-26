@@ -1,0 +1,11 @@
+--- a/build.gradle
++++ b/build.gradle
+@@ -521,2 +521,6 @@
+-                    || !movementPredictorSource.contains('tickDeltaLong > 3L')
+-                    || !movementPredictorSource.contains('elapsedTicks > 1')
++                    || !movementPredictorSource.contains('tickDeltaLong > 1200L')
++                    || !movementPredictorSource.contains('predictionReliable')
++                    || !movementPredictorSource.contains('serverTeleportPending')
++                    || !movementPredictorSource.contains('MovementPhysicsModel.maximumDisplacement')
++                    || !movementModelSource.contains('maximumDisplacement')
++                    || !movementMixinSource.contains('requestTeleport(DDDFF)V')
