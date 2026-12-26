@@ -54,6 +54,8 @@ jobs:
           base64 -d .github/patches/baranAC-alpha45.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-fix.patch
           patch --batch --forward -p1 < .github/patches/baranAC-alpha45-fix.patch
+          patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-guard.patch
+          patch --batch --forward -p1 < .github/patches/baranAC-alpha45-guard.patch
           sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.45/' gradle.properties
           grep -E '^mod_version=' gradle.properties
           test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.45"
