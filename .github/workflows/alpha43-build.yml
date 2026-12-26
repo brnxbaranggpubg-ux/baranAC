@@ -1,6 +1,7 @@
 name: BaranAC Alpha.43 isolated build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - polycode/alpha43-build-20261226
