@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - polycode/alpha44-build-20261226
+      - polycode/alpha43-build-20261226
 
 permissions:
   contents: read
@@ -86,7 +86,7 @@ jobs:
               print("version:", metadata.get("version"))
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
-              if metadata.get("version") != "0.1.0-alpha.43":
+              if metadata.get("version") != "0.1.0-alpha.44":
                   raise SystemExit("JAR metadata version is not Alpha.44")
               if metadata.get("id") != "baranac":
                   raise SystemExit("Unexpected mod id")
