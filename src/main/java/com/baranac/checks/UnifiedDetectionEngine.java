@@ -491,23 +491,6 @@ public final class UnifiedDetectionEngine {
 
     private static Classification classify(String source) {
         String name = source.toLowerCase(Locale.ROOT);
-        // Server-accepted consumable/action telemetry is supporting evidence for
-        // client modules whose actions are not covered by movement or attack checks.
-        if (name.contains("crystal")) {
-            return new Classification(Domain.COMBAT, "crystal-item-use", 1.15D);
-        }
-        if (name.contains("anchor")) {
-            return new Classification(Domain.INTERACTION, "anchor-item-use", 1.15D);
-        }
-        if (name.contains("firework")) {
-            return new Classification(Domain.MOVEMENT, "glide-boost-use", 1.15D);
-        }
-        if (name.contains("potion") || name.contains("experience")) {
-            return new Classification(Domain.PROTOCOL, "consumable-use", 1.15D);
-        }
-        if (name.contains("projectile")) {
-            return new Classification(Domain.INTERACTION, "projectile-item-use", 1.15D);
-        }
         if (name.equals("physics_speed") || name.equals("physics_spider")
                 || name.equals("physics_noweb") || name.equals("physics_fly")) {
             String family = name.contains("speed") ? "horizontal-friction"
