@@ -67,7 +67,7 @@ public final class ItemUseTelemetryCheck {
             long[] samples = times.stream().mapToLong(Long::longValue).toArray();
             if (ItemUseEvidencePolicy.shouldSignal(samples, now,
                     action.windowNanos, action.threshold)
-                    && now - lastReport >= REPORT_COOLDOWN_NANOS) {
+                    && (lastReport == 0L || now - lastReport >= REPORT_COOLDOWN_NANOS)) {
                 state.lastReport.put(action, now);
                 report = true;
                 count = ItemUseEvidencePolicy.countWithinWindow(
