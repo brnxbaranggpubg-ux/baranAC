@@ -1,16 +1,16 @@
-name: BaranAC Alpha.45 NevaWare defensive audit build
+name: BaranAC Alpha.46 NevaWare expanded action telemetry build
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - polycode/neva-audit-alpha45-20261226
+      - polycode/neva-audit-alpha46-20261226
 
 permissions:
   contents: read
 
 concurrency:
-  group: baranac-alpha45-build
+  group: baranac-alpha46-build
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
           cp -a "${ROOT_DIR}/." .
           rm -rf source source.zip
 
-      - name: Verify and apply Alpha.43, Alpha.44 and Alpha.45 patches
+      - name: Verify and apply Alpha.43, Alpha.44, Alpha.46 and Alpha.46 changes
         run: |
           set -euo pipefail
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha43.patch
@@ -50,13 +50,13 @@ jobs:
           base64 -d .github/patches/baranAC-alpha44-part2.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
           base64 -d .github/patches/baranAC-alpha44-part3.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
           base64 -d .github/patches/baranAC-alpha44-part3.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
-          base64 -d .github/patches/baranAC-alpha45.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
+          base64 -d .github/patches/baranAC-alpha46.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
           base64 -d .github/patches/baranAC-alpha45.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-fix.patch
           patch --batch --forward -p1 < .github/patches/baranAC-alpha45-fix.patch
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-guard.patch
           patch --batch --forward -p1 < .github/patches/baranAC-alpha45-guard.patch
-          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.45/' gradle.properties
+          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.46/' gradle.properties
           grep -E '^mod_version=' gradle.properties
           test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.45"
 
@@ -88,7 +88,12 @@ jobs:
               if bad:
                   raise SystemExit(f"Corrupt JAR entry: {bad}")
               names = set(jar.namelist())
-              required = {"fabric.mod.json", "baranac.mixins.json", "BaranAC-refmap.json"}
+              required = {
+                  "fabric.mod.json", "baranac.mixins.json", "BaranAC-refmap.json",
+                  "com/baranac/checks/ItemUseTelemetryCheck.class",
+                  "com/baranac/checks/ItemUseEvidencePolicy.class",
+                  "com/baranac/mixin/ItemUseTelemetryMixin.class"
+              }
               missing = sorted(required - names)
               if missing:
                   raise SystemExit(f"Missing required JAR entries: {missing}")
