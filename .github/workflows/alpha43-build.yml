@@ -111,6 +111,9 @@ jobs:
               print("dependencies:", metadata.get("depends"))
               if metadata.get("version") != "0.1.0-alpha.46":
                   raise SystemExit("JAR metadata version is not Alpha.46")
+              mixin_config = json.loads(jar.read("baranac.mixins.json"))
+              if "ItemUseTelemetryMixin" not in mixin_config.get("mixins", []):
+                  raise SystemExit("ItemUseTelemetryMixin is not registered")
               if metadata.get("id") != "baranac":
                   raise SystemExit("Unexpected mod id")
           print("JAR integrity and metadata checks passed.")
