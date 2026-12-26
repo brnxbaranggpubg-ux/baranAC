@@ -12,7 +12,8 @@
     "ChunkSectionMixin",
     "ChunkBlockEntityDataMixin",
     "ServerPlayNetworkHandlerAccessor",
-    "ServerCommonNetworkHandlerMixin"
+    "ServerCommonNetworkHandlerMixin",
+    "ItemUseTelemetryMixin"
   ],
   "injectors": {
     "defaultRequire": 1
