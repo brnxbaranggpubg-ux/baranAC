@@ -1,4 +1,5 @@
 name: BaranAC Alpha.46 NevaWare expanded action telemetry build
+# Rebuild the final branch head, including the nanoTime-origin-safe report cooldown.
 
 on:
   workflow_dispatch:
