@@ -1,31 +1,40 @@
-# BaranAC Alpha.44 Engineering Checkpoint
+# BaranAC Alpha.45 NevaWare Audit Checkpoint
 
 - Repository: brnxbaranggpubg-ux/baranAC
-- Working branch: polycode/alpha43-build-20261226
-- Base artifact: BaranAC-0.1.0-alpha.43.jar
-- Base JAR SHA-256: 266e9cb6e4ab9225700a7d3392c74a1cc5116cf37c2ef7ae3335b60bca2fdb3e
-- Base JAR size: 12,490,636 bytes
+- Working branch: polycode/neva-audit-alpha45-20261226
+- Base: Alpha.43 source + Alpha.44 incremental patches
 - Target: Minecraft Java 1.21.4 / Fabric Loader 0.16.10 / Java 21
 - Build: Gradle 8.12.1
-- New version: 0.1.0-alpha.44
-- Delivery: private chat artifact only; no GitHub Release.
+- Target version: 0.1.0-alpha.45
+- Delivery: private chat artifact only; no GitHub Release requested or created.
 
-## Implemented locally
-- Added MiningTimingPolicy and regression tests.
-- Added FastBreakCheck with vanilla mining-speed estimate, packet-arrival timing, and repeated evidence threshold.
-- Added NukerCheck with a separate accepted-break burst detector and a higher same-tick threshold.
-- Refactored WorldMiningCheck into an event router.
-- Added persistent config and /baranac fastbreak on|off, /baranac mining on|off controls.
-- Bumped project version to Alpha.44 and added release notes.
+## Audit completed
+- NevaWare JAR SHA-256: 58603ad303d9dc38a01daf22eae1df34d63420ad8e8307f8f6d3899355054c30
+- Static inventory: 1,243 class files; 449 class files in features.modules; 172 direct Module subclasses.
+- Added NEVAWARE_MODULE_AUDIT.md with full top-level module inventory and defensive coverage/limitations matrix.
+- Render-only/client-only modules are separated from server-observable gameplay behavior.
+- Inventory automation is explicitly marked limited/uncovered where legitimate vanilla actions overlap.
 
-## Completed verification
-- Alpha.44 incremental patch generated from the delivered Alpha.43 source.
-- Patch dry-run and application passed against a clean Alpha.43 source copy.
-- Compressed patch pipeline passed.
-- Pure MiningTimingPolicy javac smoke checks passed.
+## Alpha.45 implementation
+- Added explicit server-teleport boundary notification through ServerPlayNetworkHandler.requestTeleport(DDDFF)V.
+- Removed displacement-only (>4 block) reset from the packet movement predictor.
+- Removed the <=3 tick-only evaluation window; normal multi-tick windows are now evaluated.
+- Stable windows use closed-form vector movement simulation.
+- Unstable input/yaw/ground windows use the more permissive of ground and air scalar displacement bounds.
+- Suspect observed velocity is not fed back as trusted prediction state.
+- Bounded swept-cobweb scanning to prevent unbounded block-volume scans.
+- Added regression tests for closed-form simulation and conservative multi-tick bounds.
 
-## Pending
-- GitHub Actions Gradle clean build and full JUnit execution.
-- Alpha.44 JAR metadata/integrity verification.
-- Minecraft server runtime launch/gameplay test; not yet run.
-- Retrieve and deliver the exact Alpha.44 JAR artifact.
+## Verification status
+- Passed: Alpha.45 patch dry-run against a clean Alpha.43 source copy.
+- Passed: Alpha.45 patch application in GitHub Actions after Alpha.43 and Alpha.44 patches (run 51995321801, patch step success).
+- Passed: closed-form recurrence independently compared against tick-by-tick math for 1, 2, 3, 20, 37 and 1,200 ticks.
+- In progress: GitHub Actions Gradle clean build and full JUnit execution (run 51995321801).
+- Pending: Alpha.45 JAR metadata/integrity check and artifact retrieval.
+- Not run: live Minecraft server runtime/gameplay test and false-positive measurement.
+
+## Next actions
+1. Follow run 51995321801 to terminal status.
+2. Diagnose and repair any compile/test/build failures on this branch.
+3. Verify the exact Alpha.45 JAR and retrieve the artifact.
+4. Review the final diff and report residual coverage gaps; do not enable automatic bans by default.
