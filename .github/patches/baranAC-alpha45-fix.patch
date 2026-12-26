@@ -1,0 +1,5 @@
+--- a/src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
++++ b/src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
+@@
+-        State state = STATES.computeIfAbsent(player.getUuid(), ignored -> new State());
++        PlayerState state = STATES.computeIfAbsent(player.getUuid(), ignored -> new PlayerState());
