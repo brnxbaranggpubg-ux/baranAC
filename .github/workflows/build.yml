@@ -41,6 +41,10 @@ jobs:
           echo "Checking Alpha.44 incremental patch"
           base64 -d .github/patches/baranAC-alpha44.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
           base64 -d .github/patches/baranAC-alpha44.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
+          base64 -d .github/patches/baranAC-alpha44-part2.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
+          base64 -d .github/patches/baranAC-alpha44-part2.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
+          base64 -d .github/patches/baranAC-alpha44-part3.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
+          base64 -d .github/patches/baranAC-alpha44-part3.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
           test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.44"
 
       - name: Set up Java 21
