@@ -62,6 +62,9 @@ jobs:
           python3 .github/scripts/apply-alpha48.py
           grep -q 'MovementEvidencePolicy.shouldEvaluateSpeed' src/main/java/com/baranac/checks/MovementPredictionEngine.java
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
+          grep -q 'observedDelta > 0.08D' src/main/java/com/baranac/checks/VerticalMovementPolicy.java
+          grep -q 'observedDelta <= 0.025D' src/main/java/com/baranac/checks/VerticalMovementPolicy.java
+          test -s src/test/java/com/baranac/checks/FlightVerticalDriftPolicyTest.java
           grep -q 'estimated-exit-ticks=' src/main/java/com/baranac/checks/MovementPredictionEngine.java
           grep -q 'NoSlowPacketCheck.recordRelease' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
           grep -q 'NoSlowPacketCheck.recordStart' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
