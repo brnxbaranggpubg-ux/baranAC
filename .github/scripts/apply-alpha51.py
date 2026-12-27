@@ -168,9 +168,15 @@ replace_once(
 )
 replace_once(
     engine_path,
-    """            speedSamples = 0;
+    """            warmupTicks = 2;
+            attributeGraceTicks = 0;
+            movementGraceTicks = 0;
+            speedSamples = 0;
             spiderSamples = 0;""",
-    """            speedSamples = 0;
+    """            warmupTicks = 2;
+            attributeGraceTicks = 0;
+            movementGraceTicks = 0;
+            speedSamples = 0;
             speedWindow.reset();
             spiderSamples = 0;"""
 )
