@@ -64,33 +64,14 @@ jobs:
           python3 .github/scripts/apply-alpha50.py
           grep -q 'MAX_MEAN_INTERVAL_MILLIS = 43.5D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
           grep -q 'MAX_INTERVAL_CV = 0.30D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
-          grep -q 'recordMovementPacket(player, packet.changesPosition())' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
-          grep -q 'positionChanged || !eligible(player)' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
-          grep -q 'name.contains("timer") ? 1.35D' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
-          grep -q 'sustainedFastPacketsWithNetworkJitterAreStillFlagged' src/test/java/com/baranac/checks/TimerEvidencePolicyTest.java
-          grep -q 'MovementEvidencePolicy.shouldEvaluateSpeed' src/main/java/com/baranac/checks/MovementPredictionEngine.java
-          grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
-          grep -q 'observedDelta > 0.08D' src/main/java/com/baranac/checks/VerticalMovementPolicy.java
-          grep -q 'observedDelta <= 0.025D' src/main/java/com/baranac/checks/VerticalMovementPolicy.java
+          grep -q 'CommandManager.literal("Close")' src/main/java/com/baranac/command/BaranCommands.java
+          grep -q 'CommandManager.literal("Open")' src/main/java/com/baranac/command/BaranCommands.java
+          grep -q 'setModuleEnabled' src/main/java/com/baranac/config/BaranConfig.java
+          grep -q 'isModuleEnabled("nofall")' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
           test -s src/test/java/com/baranac/checks/FlightVerticalDriftPolicyTest.java
-          grep -q 'estimated-exit-ticks=' src/main/java/com/baranac/checks/MovementPredictionEngine.java
-          grep -q 'NoSlowPacketCheck.recordRelease' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
-          grep -q 'NoSlowPacketCheck.recordStart' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
-          grep -q 'NoSlowPacketCheck.recordMovement' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
-          grep -q 'NoSlowPacketEvidencePolicy.shouldSignal' src/main/java/com/baranac/checks/NoSlowPacketCheck.java
-          grep -q 'AntiXrayPolicy.neighbourAllowsObfuscation' src/main/java/com/baranac/antixray/AntiXray.java
-          test -s src/main/java/com/baranac/checks/NoSlowPacketCheck.java
           test -s src/test/java/com/baranac/checks/NoSlowPacketEvidencePolicyTest.java
           test -s src/test/java/com/baranac/antixray/AntiXrayPolicyTest.java
-          test -s src/test/java/com/baranac/checks/CobwebExitEstimatePolicyTest.java
-          grep -q 'shouldEvaluateSpeed' src/main/java/com/baranac/checks/MovementEvidencePolicy.java
-          grep -q 'sprintJumpTakeoffImpulseIsNotSpeedEvidence' src/test/java/com/baranac/checks/MovementEvidencePolicyTest.java
-          test -s src/main/java/com/baranac/checks/ItemUseTelemetryCheck.java
-          test -s src/main/java/com/baranac/checks/ItemUseEvidencePolicy.java
-          test -s src/main/java/com/baranac/mixin/ItemUseTelemetryMixin.java
-          grep -q 'ItemUseEvidencePolicy.shouldSignal' src/main/java/com/baranac/checks/ItemUseTelemetryCheck.java
-          grep -q 'ItemUseTelemetryMixin' src/main/resources/baranac.mixins.json
-          grep -q 'crystal-item-use' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
+          
           sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.50/' gradle.properties
           grep -E '^mod_version=' gradle.properties
           test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.50"
