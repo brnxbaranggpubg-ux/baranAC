@@ -1,4 +1,4 @@
-# Alpha.48 movement and Anti-Xray hardening plan
+# Alpha.49 Timer and movement hardening plan
 
 ## Goal
 Harden the movement paths demonstrated in the NevaWare clip and improve Anti-Xray without introducing broad exemptions or automatic punishment.
@@ -30,3 +30,11 @@ Harden the movement paths demonstrated in the NevaWare clip and improve Anti-Xra
 - Packet telemetry cannot prove client intent on its own; NoSlow evidence requires repeated movement correlation and remains review-only.
 - Anti-Xray chunk masking cannot hide ores already exposed to air/caves; that is expected behavior for this masking strategy.
 - Live NevaWare testing and server performance/false-positive testing are still required.
+
+
+## Alpha.49 Timer hardening addendum
+- Existing Timer sampling used a 43.5 ms mean interval and a strict 0.30 coefficient-of-variation cap. That rejected sustained fast movement packets when network batching introduced moderate jitter.
+- Timer evidence now uses a 47.0 ms mean interval and 0.65 CV ceiling over the existing sustained 36-packet / 1.35-second window. A 20 TPS baseline remains below threshold; regression tests cover 22+ packet/s, jittered fast traffic, ordinary-rate jitter, and short bursts.
+- Look-only movement packets are excluded so camera movement cannot create Timer evidence.
+- Timer classification weight is raised to 1.35 so two independent sustained windows can satisfy the unified movement evidence threshold.
+- This is detection evidence only; no Timer-specific auto-ban or setback was added.
