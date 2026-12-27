@@ -19,7 +19,7 @@ Replace one-sample Speed adjudication with a five-sample rolling median of serve
 - Keep the server-side, potion/block/friction-aware vector predictor and its adaptive per-sample allowance.
 - Feed observed and predicted horizontal distance normalized per elapsed tick into a five-sample rolling median.
 - Require the median observed movement to exceed the median predicted allowance, then retain the existing two-window confirmation.
-- Exclude only the identified sprint-jump take-off sample; reset the median window on unsupported samples, transitions, rebases, and resets.
+- Exclude the identified sprint-jump take-off sample and retain the existing two-tick ground-transition protection; reset the median window on unsupported samples, rebases, and resets.
 - Do not use a fixed 6/7/9 BPS cutoff. This avoids treating a momentary HUD peak as sustained movement and preserves environment-aware prediction.
 
 ## Implementation stages
@@ -33,7 +33,7 @@ Replace one-sample Speed adjudication with a five-sample rolling median of serve
 - A single 7–9 BPS-equivalent sample among ordinary movement samples does not flag.
 - Sustained 7–9 BPS-equivalent samples above the vanilla prediction are flagged after the rolling window and confirmation gates.
 - Predicted allowance remains adaptive to player attributes, potions, surfaces, friction, and ping.
-- Sprint-jump take-off is excluded once; subsequent airborne samples enter the rolling window.
+- Sprint-jump take-off is excluded once; after the existing ground-transition protection expires, airborne samples enter the rolling window.
 - Reset/rebase/unsupported states cannot leak stale samples into a new window.
 - Java 21 / Gradle 8.12.1 build and all JUnit tests pass.
 - JAR integrity, Alpha.51 metadata, and required class entries are verified.
