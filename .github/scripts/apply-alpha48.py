@@ -17,7 +17,7 @@ web_policy = Path("src/main/java/com/baranac/checks/NoWebEvidencePolicy.java")
 source = web_policy.read_text(encoding="utf-8")
 source = source.replace(
     "Math.max(0.0D, predictedHorizontalDistance) * 0.75D",
-    "Math.max(0.0D, predictedHorizontalDistance) * 0.60D",
+    "Math.max(0.0D, predictedHorizontalDistance) * 0.62D",
     1
 )
 if "static int estimateExitTicks(" not in source:
