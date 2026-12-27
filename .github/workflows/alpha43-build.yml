@@ -1,4 +1,4 @@
-name: BaranAC Alpha.49 Timer and movement hardening
+name: BaranAC Alpha.50 Timer and movement hardening
 # Rebuild the final branch head, including the nanoTime-origin-safe report cooldown.
 
 on:
@@ -6,12 +6,13 @@ on:
   push:
     branches:
       - polycode/movement-antixray-alpha48-20261227
+      - polycode/module-toggle-commands-alpha50-20261227
 
 permissions:
   contents: read
 
 concurrency:
-  group: baranac-alpha49-build
+  group: baranac-alpha50-build
   cancel-in-progress: false
 
 jobs:
@@ -61,6 +62,7 @@ jobs:
           python3 .github/scripts/apply-alpha47.py
           python3 .github/scripts/apply-alpha48.py
           python3 .github/scripts/apply-alpha49.py
+          python3 .github/scripts/apply-alpha50.py
           grep -q 'MAX_MEAN_INTERVAL_MILLIS = 47.0D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
           grep -q 'MAX_INTERVAL_CV = 0.65D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
           grep -q 'recordMovementPacket(player, packet.changesPosition())' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
@@ -90,7 +92,7 @@ jobs:
           grep -q 'ItemUseEvidencePolicy.shouldSignal' src/main/java/com/baranac/checks/ItemUseTelemetryCheck.java
           grep -q 'ItemUseTelemetryMixin' src/main/resources/baranac.mixins.json
           grep -q 'crystal-item-use' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
-          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.49/' gradle.properties
+          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.50/' gradle.properties
           grep -E '^mod_version=' gradle.properties
           test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.49"
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
@@ -113,7 +115,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="build/libs/BaranAC-0.1.0-alpha.49.jar"
+          JAR="build/libs/BaranAC-0.1.0-alpha.50.jar"
           test -s "$JAR"
           python3 - "$JAR" <<'PY'
           import json, sys, zipfile
