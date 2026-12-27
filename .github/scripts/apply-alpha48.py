@@ -17,7 +17,7 @@ web_policy = Path("src/main/java/com/baranac/checks/NoWebEvidencePolicy.java")
 source = web_policy.read_text(encoding="utf-8")
 source = source.replace(
     "Math.max(0.0D, predictedHorizontalDistance) * 0.75D",
-    "Math.max(0.0D, predictedHorizontalDistance) * 0.50D",
+    "Math.max(0.0D, predictedHorizontalDistance) * 0.60D",
     1
 )
 if "static int estimateExitTicks(" not in source:
@@ -33,8 +33,9 @@ if "static int estimateExitTicks(" not in source:
         if (!Double.isFinite(distanceToExit)) return 1200;
         double distance = Math.max(0.0D, distanceToExit);
         if (distance <= 1.0E-6D) return 1;
-        double speed = Math.max(0.01D,
-                Double.isFinite(serverSpeed) ? Math.max(0.0D, serverSpeed) : 0.0D);
+        double speed = Double.isFinite(serverSpeed) ? Math.max(0.0D, serverSpeed) : 0.0D;
+        if (speed <= 1.0E-6D) return 1200;
+        speed = Math.max(0.01D, speed);
         return Math.max(1, Math.min(1200, (int) Math.ceil(distance / speed)));
     }
 
