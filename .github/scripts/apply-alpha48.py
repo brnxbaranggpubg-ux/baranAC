@@ -205,7 +205,7 @@ import re
 def replace_vertical_method(source: str, name: str, replacement: str) -> str:
     pattern = re.compile(
         r"    static boolean " + re.escape(name)
-        + r"\\s*\\([^)]*\\)\\s*\\{.*?^    \\}",
+        + r"\s*\([^)]*\)\s*\{.*?^    \}",
         re.MULTILINE | re.DOTALL
     )
     matches = list(pattern.finditer(source))
