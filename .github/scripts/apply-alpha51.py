@@ -19,13 +19,6 @@ engine_path = "src/main/java/com/baranac/checks/MovementPredictionEngine.java"
 # eligible for the rolling movement window.
 replace_once(
     engine_path,
-    """            boolean wasOnGround = state.lastOnGround;
-            boolean groundedForModel = onGround || wasOnGround;""",
-    """            boolean wasOnGround = state.lastOnGround;
-            boolean groundedForModel = onGround || wasOnGround;"""
-)
-replace_once(
-    engine_path,
     """            PlayerInput currentInput = state.input;
 
             BlockPos supportPos = BlockPos.ofFloored(""",
