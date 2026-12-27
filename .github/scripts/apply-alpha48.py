@@ -45,28 +45,19 @@ web_policy.write_text(source, encoding="utf-8")
 engine_path = Path("src/main/java/com/baranac/checks/MovementPredictionEngine.java")
 engine = engine_path.read_text(encoding="utf-8")
 
-# A cobweb-crossing sample must not be discarded just because the input/yaw
-# changed during a short packet gap. Alpha.45 rewrites this guard, so match the
-# generated source shape rather than depending on its whitespace.
-import re
-pattern = re.compile(
-    r"if\s*\(\s*elapsedTicks\s*>\s*1\s*"
-    r"(?:&&\s*!\s*extremeCobwebTraversal\s*)?&&?\s*"
-    r"\(\s*state\.inputRevision\s*!=\s*state\.lastEvaluatedInputRevision",
-    re.MULTILINE
-)
-matches = list(pattern.finditer(engine))
-if len(matches) != 1:
-    raise SystemExit(
-        "Could not uniquely locate stable-window rebase guard for NoWeb crossing; "
-        f"matches={len(matches)}; candidates="
-        + " | ".join(line.strip() for line in engine.splitlines()
-                     if "elapsedTicks > 1" in line or "lastEvaluatedInputRevision" in line)
-    )
-engine = engine[:matches[0].start()] + (
-    "if (elapsedTicks > 1 && !sweptAcrossCobweb && "
-    "(state.inputRevision != state.lastEvaluatedInputRevision"
-) + engine[matches[0].end():]
+# Any actual swept cobweb contact belongs to the NoWeb model, not the
+# general Speed model. This also covers a one-packet transit where neither
+# endpoint remains inside the web.
+inside_old = """            boolean insideCobweb = currentInsideCobweb || previousInsideCobweb
+                    || (callbackCobwebContact && sweptAcrossCobweb)
+                    || (sweptAcrossCobweb && extremeCobwebTraversal);"""
+inside_new = """            boolean insideCobweb = currentInsideCobweb || previousInsideCobweb
+                    || (callbackCobwebContact && sweptAcrossCobweb)
+                    || sweptAcrossCobweb;"""
+if inside_new not in engine:
+    if engine.count(inside_old) != 1:
+        raise SystemExit("Could not locate cobweb contact classification")
+    engine = engine.replace(inside_old, inside_new, 1)
 
 # Compute a geometric remaining distance while the player box overlaps web.
 anchor = "            boolean noWebOutlier = NoWebEvidencePolicy.shouldFlag("
