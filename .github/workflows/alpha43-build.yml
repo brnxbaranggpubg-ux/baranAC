@@ -1,4 +1,4 @@
-name: BaranAC Alpha.48 movement and Anti-Xray hardening
+name: BaranAC Alpha.49 Timer and movement hardening
 # Rebuild the final branch head, including the nanoTime-origin-safe report cooldown.
 
 on:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: baranac-alpha48-build
+  group: baranac-alpha49-build
   cancel-in-progress: false
 
 jobs:
@@ -60,6 +60,13 @@ jobs:
           python3 .github/scripts/apply-alpha46.py
           python3 .github/scripts/apply-alpha47.py
           python3 .github/scripts/apply-alpha48.py
+          python3 .github/scripts/apply-alpha49.py
+          grep -q 'MAX_MEAN_INTERVAL_MILLIS = 47.0D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
+          grep -q 'MAX_INTERVAL_CV = 0.65D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
+          grep -q 'recordMovementPacket(player, packet.changesPosition())' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
+          grep -q 'positionChanged || !eligible(player)' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
+          grep -q 'name.contains("timer") ? 1.35D' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
+          grep -q 'sustainedFastPacketsWithNetworkJitterAreStillFlagged' src/test/java/com/baranac/checks/TimerEvidencePolicyTest.java
           grep -q 'MovementEvidencePolicy.shouldEvaluateSpeed' src/main/java/com/baranac/checks/MovementPredictionEngine.java
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
           grep -q 'observedDelta > 0.08D' src/main/java/com/baranac/checks/VerticalMovementPolicy.java
@@ -83,9 +90,9 @@ jobs:
           grep -q 'ItemUseEvidencePolicy.shouldSignal' src/main/java/com/baranac/checks/ItemUseTelemetryCheck.java
           grep -q 'ItemUseTelemetryMixin' src/main/resources/baranac.mixins.json
           grep -q 'crystal-item-use' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
-          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.48/' gradle.properties
+          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.49/' gradle.properties
           grep -E '^mod_version=' gradle.properties
-          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.48"
+          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.49"
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
 
       - name: Set up Java 21
@@ -102,11 +109,11 @@ jobs:
       - name: Build and run tests
         run: gradle --no-daemon clean build --rerun-tasks
 
-      - name: Verify Alpha.48 JAR
+      - name: Verify Alpha.49 JAR
         shell: bash
         run: |
           set -euo pipefail
-          JAR="build/libs/BaranAC-0.1.0-alpha.48.jar"
+          JAR="build/libs/BaranAC-0.1.0-alpha.49.jar"
           test -s "$JAR"
           python3 - "$JAR" <<'PY'
           import json, sys, zipfile
@@ -133,7 +140,7 @@ jobs:
               print("version:", metadata.get("version"))
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
-              if metadata.get("version") != "0.1.0-alpha.48":
+              if metadata.get("version") != "0.1.0-alpha.49":
                   raise SystemExit("JAR metadata version is not Alpha.48")
               mixin_config = json.loads(jar.read("baranac.mixins.json"))
               if "ItemUseTelemetryMixin" not in mixin_config.get("mixins", []):
@@ -143,11 +150,11 @@ jobs:
           print("JAR integrity and metadata checks passed.")
           PY
 
-      - name: Upload verified Alpha.47 JAR
+      - name: Upload verified Alpha.49 JAR
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha48-jar
-          path: build/libs/BaranAC-0.1.0-alpha.48.jar
+          name: baranac-alpha49-jar
+          path: build/libs/BaranAC-0.1.0-alpha.49.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -155,7 +162,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha48-test-reports
+          name: baranac-alpha49-test-reports
           path: |
             build/reports/tests/test/
             build/test-results/test/
