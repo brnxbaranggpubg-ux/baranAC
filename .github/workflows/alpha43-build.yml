@@ -43,7 +43,7 @@ jobs:
 
       - name: Verify and apply Alpha.43 through Alpha.47 plus Alpha.48 movement and Anti-Xray fixes
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha43.patch
           patch --batch --forward -p1 < .github/patches/baranAC-alpha43.patch
           base64 -d .github/patches/baranAC-alpha44.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
