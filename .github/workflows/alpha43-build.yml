@@ -1,17 +1,17 @@
-name: BaranAC Alpha.47 sprint-jump Speed false-positive fix
+name: BaranAC Alpha.48 movement and Anti-Xray hardening
 # Rebuild the final branch head, including the nanoTime-origin-safe report cooldown.
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - polycode/speed-bunnyhop-fix-alpha47-20261227
+      - polycode/movement-antixray-alpha48-20261227
 
 permissions:
   contents: read
 
 concurrency:
-  group: baranac-alpha47-build
+  group: baranac-alpha48-build
   cancel-in-progress: false
 
 jobs:
@@ -40,7 +40,7 @@ jobs:
           cp -a "${ROOT_DIR}/." .
           rm -rf source source.zip
 
-      - name: Verify and apply Alpha.43 through Alpha.46 changes plus Alpha.47 sprint-jump fix
+      - name: Verify and apply Alpha.43 through Alpha.48 plus Alpha.48 movement and Anti-Xray fixes
         run: |
           set -euo pipefail
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha43.patch
@@ -58,9 +58,20 @@ jobs:
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-guard.patch
           patch --batch --forward -p1 < .github/patches/baranAC-alpha45-guard.patch
           python3 .github/scripts/apply-alpha46.py
-          python3 .github/scripts/apply-alpha47.py
+          python3 .github/scripts/apply-alpha48.py
+          python3 .github/scripts/apply-alpha48.py
           grep -q 'MovementEvidencePolicy.shouldEvaluateSpeed' src/main/java/com/baranac/checks/MovementPredictionEngine.java
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
+          grep -q 'estimated-exit-ticks=' src/main/java/com/baranac/checks/MovementPredictionEngine.java
+          grep -q 'NoSlowPacketCheck.recordRelease' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
+          grep -q 'NoSlowPacketCheck.recordStart' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
+          grep -q 'NoSlowPacketCheck.recordMovement' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
+          grep -q 'NoSlowPacketEvidencePolicy.shouldSignal' src/main/java/com/baranac/checks/NoSlowPacketCheck.java
+          grep -q 'AntiXrayPolicy.neighbourAllowsObfuscation' src/main/java/com/baranac/antixray/AntiXray.java
+          test -s src/main/java/com/baranac/checks/NoSlowPacketCheck.java
+          test -s src/test/java/com/baranac/checks/NoSlowPacketEvidencePolicyTest.java
+          test -s src/test/java/com/baranac/antixray/AntiXrayPolicyTest.java
+          test -s src/test/java/com/baranac/checks/CobwebExitEstimatePolicyTest.java
           grep -q 'shouldEvaluateSpeed' src/main/java/com/baranac/checks/MovementEvidencePolicy.java
           grep -q 'sprintJumpTakeoffImpulseIsNotSpeedEvidence' src/test/java/com/baranac/checks/MovementEvidencePolicyTest.java
           test -s src/main/java/com/baranac/checks/ItemUseTelemetryCheck.java
@@ -69,9 +80,9 @@ jobs:
           grep -q 'ItemUseEvidencePolicy.shouldSignal' src/main/java/com/baranac/checks/ItemUseTelemetryCheck.java
           grep -q 'ItemUseTelemetryMixin' src/main/resources/baranac.mixins.json
           grep -q 'crystal-item-use' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
-          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.47/' gradle.properties
+          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.48/' gradle.properties
           grep -E '^mod_version=' gradle.properties
-          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.47"
+          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.48"
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
 
       - name: Set up Java 21
@@ -88,11 +99,11 @@ jobs:
       - name: Build and run tests
         run: gradle --no-daemon clean build --rerun-tasks
 
-      - name: Verify Alpha.47 JAR
+      - name: Verify Alpha.48 JAR
         shell: bash
         run: |
           set -euo pipefail
-          JAR="build/libs/BaranAC-0.1.0-alpha.47.jar"
+          JAR="build/libs/BaranAC-0.1.0-alpha.48.jar"
           test -s "$JAR"
           python3 - "$JAR" <<'PY'
           import json, sys, zipfile
@@ -106,7 +117,10 @@ jobs:
                   "fabric.mod.json", "baranac.mixins.json", "BaranAC-refmap.json",
                   "com/baranac/checks/ItemUseTelemetryCheck.class",
                   "com/baranac/checks/ItemUseEvidencePolicy.class",
-                  "com/baranac/mixin/ItemUseTelemetryMixin.class"
+                  "com/baranac/mixin/ItemUseTelemetryMixin.class",
+                  "com/baranac/checks/NoSlowPacketCheck.class",
+                  "com/baranac/checks/NoSlowPacketEvidencePolicy.class",
+                  "com/baranac/antixray/AntiXrayPolicy.class"
               }
               missing = sorted(required - names)
               if missing:
