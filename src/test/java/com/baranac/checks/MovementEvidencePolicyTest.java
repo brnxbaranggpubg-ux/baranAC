@@ -13,6 +13,24 @@ class MovementEvidencePolicyTest {
     }
 
     @Test
+    void sprintJumpTakeoffImpulseIsNotSpeedEvidence() {
+        assertFalse(MovementEvidencePolicy.shouldEvaluateSpeed(
+                true, true, 0.48D, 0.32D));
+    }
+
+    @Test
+    void speedDetectionRemainsActiveImmediatelyAfterJumpTakeoff() {
+        assertTrue(MovementEvidencePolicy.shouldEvaluateSpeed(
+                true, false, 0.48D, 0.32D));
+    }
+
+    @Test
+    void disabledOrUnsupportedSpeedSamplesCannotFlag() {
+        assertFalse(MovementEvidencePolicy.shouldEvaluateSpeed(
+                false, false, 0.90D, 0.32D));
+    }
+
+    @Test
     void spiderRequiresUnsupportedRiseWhileTouchingAWall() {
         assertTrue(MovementEvidencePolicy.unsupportedWallAscent(true, false, 0.20D, 0.09D));
         assertFalse(MovementEvidencePolicy.unsupportedWallAscent(false, false, 0.20D, 0.09D));
