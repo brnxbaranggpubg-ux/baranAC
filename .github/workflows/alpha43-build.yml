@@ -40,7 +40,7 @@ jobs:
           cp -a "${ROOT_DIR}/." .
           rm -rf source source.zip
 
-      - name: Verify and apply Alpha.43 through Alpha.47 changes plus Alpha.47 sprint-jump fix
+      - name: Verify and apply Alpha.43 through Alpha.46 changes plus Alpha.47 sprint-jump fix
         run: |
           set -euo pipefail
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha43.patch
@@ -115,7 +115,7 @@ jobs:
               print("version:", metadata.get("version"))
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
-              if metadata.get("version") != "0.1.0-alpha.46":
+              if metadata.get("version") != "0.1.0-alpha.47":
                   raise SystemExit("JAR metadata version is not Alpha.47")
               mixin_config = json.loads(jar.read("baranac.mixins.json"))
               if "ItemUseTelemetryMixin" not in mixin_config.get("mixins", []):
