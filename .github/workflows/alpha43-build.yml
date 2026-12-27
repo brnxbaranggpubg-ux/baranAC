@@ -1,5 +1,5 @@
-name: BaranAC Alpha.50 Timer and movement hardening
-# Rebuild the final branch head, including the nanoTime-origin-safe report cooldown.
+name: BaranAC Alpha.51 five-sample Speed recalibration
+# Rebuild Alpha.51 with five-sample median Speed adjudication.
 
 on:
   workflow_dispatch:
@@ -7,6 +7,7 @@ on:
     branches:
       - polycode/movement-antixray-alpha48-20261227
       - polycode/module-toggle-commands-alpha50-20261227
+      - polycode/speed-window-alpha51-20261227
 
 permissions:
   contents: read
@@ -41,7 +42,7 @@ jobs:
           cp -a "${ROOT_DIR}/." .
           rm -rf source source.zip
 
-      - name: Verify and apply Alpha.43 through Alpha.47 plus Alpha.48 movement and Anti-Xray fixes
+      - name: Verify and apply Alpha.43 through Alpha.50 plus Alpha.51 Speed window
         run: |
           set -euxo pipefail
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha43.patch
@@ -62,20 +63,25 @@ jobs:
           python3 .github/scripts/apply-alpha47.py
           python3 .github/scripts/apply-alpha48.py
           python3 .github/scripts/apply-alpha50.py
+          python3 .github/scripts/apply-alpha51.py
           grep -q 'MAX_MEAN_INTERVAL_MILLIS = 43.5D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
           grep -q 'MAX_INTERVAL_CV = 0.30D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
           grep -q 'CommandManager.literal("Close")' src/main/java/com/baranac/command/BaranCommands.java
           grep -q 'CommandManager.literal("Open")' src/main/java/com/baranac/command/BaranCommands.java
           grep -q 'setModuleEnabled' src/main/java/com/baranac/config/BaranConfig.java
           grep -q 'isModuleEnabled("nofall")' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
+          grep -q 'SPEED_WINDOW_SAMPLES = 5' src/main/java/com/baranac/checks/MovementSpeedWindow.java
+          grep -q 'speedWindow.isOutlier()' src/main/java/com/baranac/checks/MovementPredictionEngine.java
+          test -s src/test/java/com/baranac/checks/MovementSpeedWindowTest.java
           test -s src/test/java/com/baranac/checks/FlightVerticalDriftPolicyTest.java
           test -s src/test/java/com/baranac/checks/NoSlowPacketEvidencePolicyTest.java
           test -s src/test/java/com/baranac/antixray/AntiXrayPolicyTest.java
           
-          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.50/' gradle.properties
+          sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.51/' gradle.properties
           grep -E '^mod_version=' gradle.properties
-          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.50"
+          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.51"
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
+          grep -q 'median-observed=' src/main/java/com/baranac/checks/MovementPredictionEngine.java
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -95,7 +101,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          JAR="build/libs/BaranAC-0.1.0-alpha.50.jar"
+          JAR="build/libs/BaranAC-0.1.0-alpha.51.jar"
           test -s "$JAR"
           python3 - "$JAR" <<'PY'
           import json, sys, zipfile
@@ -124,7 +130,7 @@ jobs:
               print("version:", metadata.get("version"))
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
-              if metadata.get("version") != "0.1.0-alpha.50":
+              if metadata.get("version") != "0.1.0-alpha.51":
                   raise SystemExit("JAR metadata version is not Alpha.50")
               mixin_config = json.loads(jar.read("baranac.mixins.json"))
               if "ItemUseTelemetryMixin" not in mixin_config.get("mixins", []):
@@ -137,7 +143,7 @@ jobs:
       - name: Upload verified Alpha.50 JAR
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha50-jar
+          name: baranac-alpha51-jar
           path: build/libs/BaranAC-0.1.0-alpha.50.jar
           if-no-files-found: error
           retention-days: 7
@@ -146,7 +152,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha50-test-reports
+          name: baranac-alpha51-test-reports
           path: |
             build/reports/tests/test/
             build/test-results/test/
