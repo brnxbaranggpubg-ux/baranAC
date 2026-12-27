@@ -113,18 +113,6 @@ replace_once(
 )
 replace_once(
     engine_path,
-    """                state.speedSamples = 0;
-            }
-
-            state.webTicks = insideCobweb""",
-    """                state.speedSamples = 0;
-                state.speedWindow.reset();
-            }
-
-            state.webTicks = insideCobweb"""
-)
-replace_once(
-    engine_path,
     """        private int speedSamples;
         private int spiderSamples;""",
     """        private int speedSamples;
