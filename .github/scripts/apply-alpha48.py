@@ -50,9 +50,9 @@ engine = engine_path.read_text(encoding="utf-8")
 # generated source shape rather than depending on its whitespace.
 import re
 pattern = re.compile(
-    r"if\\s*\\(\\s*elapsedTicks\\s*>\\s*1\\s*"
-    r"(?:&&\\s*!\\s*extremeCobwebTraversal\\s*)?&&?\\s*"
-    r"\\(\\s*state\\.inputRevision\\s*!=\\s*state\\.lastEvaluatedInputRevision",
+    r"if\s*\(\s*elapsedTicks\s*>\s*1\s*"
+    r"(?:&&\s*!\s*extremeCobwebTraversal\s*)?&&?\s*"
+    r"\(\s*state\.inputRevision\s*!=\s*state\.lastEvaluatedInputRevision",
     re.MULTILINE
 )
 matches = list(pattern.finditer(engine))
