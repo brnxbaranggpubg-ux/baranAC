@@ -83,7 +83,7 @@ public final class UnifiedDetectionEngine {
         SUBMISSIONS.incrementAndGet();
         if (player == null || !BaranConfig.isEnabled()) return;
 
-        String safeSource = normalize(source);
+        String safeSource = normalize(source);\n        if (safeSource.toLowerCase(Locale.ROOT).contains("nofall")\n                && !BaranConfig.isModuleEnabled("nofall")) return;
         Classification classification = classify(safeSource);
         if (classification == null) {
             UNKNOWN_SOURCES.incrementAndGet();
