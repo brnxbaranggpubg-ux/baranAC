@@ -25,6 +25,18 @@ public final class BaranCommands {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(CommandManager.literal("baranac")
                         .requires(source -> source.hasPermissionLevel(2))
+                        .then(CommandManager.literal("Close")
+                                .then(CommandManager.argument("module", StringArgumentType.word())
+                                        .executes(ctx -> setModule(ctx.getSource(), StringArgumentType.getString(ctx, "module"), false))))
+                        .then(CommandManager.literal("Open")
+                                .then(CommandManager.argument("module", StringArgumentType.word())
+                                        .executes(ctx -> setModule(ctx.getSource(), StringArgumentType.getString(ctx, "module"), true))))
+                        .then(CommandManager.literal("close")
+                                .then(CommandManager.argument("module", StringArgumentType.word())
+                                        .executes(ctx -> setModule(ctx.getSource(), StringArgumentType.getString(ctx, "module"), false))))
+                        .then(CommandManager.literal("open")
+                                .then(CommandManager.argument("module", StringArgumentType.word())
+                                        .executes(ctx -> setModule(ctx.getSource(), StringArgumentType.getString(ctx, "module"), true))))
                         .then(CommandManager.literal("menu").executes(ctx -> {
                             BaranMenu.open(ctx.getSource().getPlayerOrThrow());
                             return 1;
@@ -118,6 +130,31 @@ public final class BaranCommands {
                                     PracticeSpawner.removeTestPlayer(ctx.getSource().getPlayerOrThrow());
                                     return 1;
                                 })))));
+    }
+
+    private static int setModule(ServerCommandSource source, String module, boolean enabled) {
+        String normalized = module.toLowerCase(java.util.Locale.ROOT);
+        if (!normalized.equals("all") && !normalized.equals("nofall")) {
+            source.sendError(Text.literal("[BaranAC] Bilinmeyen modül: " + module
+                    + ". Şimdilik desteklenenler: nofall, All."));
+            return 0;
+        }
+        try {
+            if (normalized.equals("all")) {
+                BaranConfig.setEnabled(enabled);
+                source.sendFeedback(() -> Text.literal("[BaranAC] Tüm kontroller " 
+                        + (enabled ? "açıldı." : "kapatıldı.")
+                        + " (Auto-Ban ayarı değiştirilmedi)."), false);
+            } else {
+                BaranConfig.setModuleEnabled("nofall", enabled);
+                source.sendFeedback(() -> Text.literal("[BaranAC] NoFall kontrolü "
+                        + (enabled ? "açıldı" : "kapatıldı") + "."), false);
+            }
+            return 1;
+        } catch (IOException e) {
+            source.sendError(Text.literal("[BaranAC] Modül ayarı kaydedilemedi: " + e.getMessage()));
+            return 0;
+        }
     }
 
     private static int setAntiXray(ServerCommandSource source, boolean enabled) {
