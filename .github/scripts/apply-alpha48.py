@@ -157,3 +157,45 @@ if "private static double estimateCobwebExitDistance(" not in engine:
 
 engine_path.write_text(engine, encoding="utf-8")
 print("Alpha.48 NoWeb crossing and exit-time changes applied.")
+
+# Add packet-level release/restart correlation for NoSlow bypass modes.
+mixin_path = Path("src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java")
+mixin = mixin_path.read_text(encoding="utf-8")
+if "baranac$recordNoSlowRelease" not in mixin:
+    close = mixin.rfind("}")
+    if close < 0:
+        raise SystemExit("ServerPlayNetworkHandlerMixin closing brace missing")
+    injections = """
+    @org.spongepowered.asm.mixin.injection.Inject(
+            method = "onPlayerAction", at = @org.spongepowered.asm.mixin.injection.At("HEAD"))
+    private void baranac$recordNoSlowRelease(
+            net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket packet,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (packet.getAction()
+                == net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket.Action.RELEASE_USE_ITEM) {
+            com.baranac.checks.NoSlowPacketCheck.recordRelease(player);
+        }
+    }
+
+    @org.spongepowered.asm.mixin.injection.Inject(
+            method = "onPlayerInteractItem", at = @org.spongepowered.asm.mixin.injection.At("TAIL"))
+    private void baranac$recordNoSlowStart(
+            net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket packet,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        com.baranac.checks.NoSlowPacketCheck.recordStart(player);
+    }
+
+    @org.spongepowered.asm.mixin.injection.Inject(
+            method = "onPlayerMove", at = @org.spongepowered.asm.mixin.injection.At("TAIL"))
+    private void baranac$recordNoSlowMovement(
+            net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket packet,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (packet.changesPosition()) {
+            com.baranac.checks.NoSlowPacketCheck.recordMovement(player);
+        }
+    }
+"""
+    mixin = mixin[:close] + injections + mixin[close:]
+    mixin_path.write_text(mixin, encoding="utf-8")
+
+print("Alpha.48 NoSlow packet telemetry mixins applied.")
