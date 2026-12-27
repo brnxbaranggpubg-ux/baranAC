@@ -47,20 +47,6 @@ replace_once(
 )
 replace_once(
     engine_path,
-    """            if (onGround != wasOnGround) {
-                state.movementGraceTicks = Math.max(state.movementGraceTicks, 2);
-            } else {""",
-    """            if (onGround != wasOnGround) {
-                // The jump impulse itself is excluded below. Do not add a second
-                // blanket grace period to the first ordinary airborne samples.
-                if (jumpImpulseSample) state.movementGraceTicks = 0;
-                else state.movementGraceTicks = Math.max(state.movementGraceTicks, 2);
-                state.speedWindow.reset();
-                state.speedSamples = 0;
-            } else {"""
-)
-replace_once(
-    engine_path,
     """            // Sprint-jump adds a vanilla horizontal impulse on the take-off tick.
             // Exclude only that single sample, then seed the predictor from the
             // server's resulting velocity so subsequent airborne ticks stay checked.
