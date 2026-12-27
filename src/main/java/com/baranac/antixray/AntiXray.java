@@ -91,15 +91,19 @@ public final class AntiXray {
             BlockPos neighborPos = pos.offset(direction);
             int neighborChunkX = neighborPos.getX() >> 4;
             int neighborChunkZ = neighborPos.getZ() >> 4;
-            if ((neighborChunkX != (sourceChunk.getStartX() >> 4)
-                    || neighborChunkZ != (sourceChunk.getStartZ() >> 4))
-                    && !world.isChunkLoaded(neighborPos)) {
-                // Do not load a neighbouring chunk while serializing a packet.
-                // If it is not already loaded, leave the boundary target visible.
+            boolean sameChunk = neighborChunkX == (sourceChunk.getStartX() >> 4)
+                    && neighborChunkZ == (sourceChunk.getStartZ() >> 4);
+            boolean neighborLoaded = sameChunk || world.isChunkLoaded(neighborPos);
+            if (!neighborLoaded) {
+                // Never load a neighbouring chunk while serializing. Treat unknown
+                // boundary state conservatively so hidden ore is not exposed by a
+                // chunk-border peek; the next loaded chunk packet resolves visibility.
+                if (AntiXrayPolicy.neighbourAllowsObfuscation(false, false, false)) continue;
                 return false;
             }
             BlockState neighbor = world.getBlockState(neighborPos);
-            if (!neighbor.isOpaqueFullCube() && !isEnabledTarget(neighbor)) return false;
+            if (!AntiXrayPolicy.neighbourAllowsObfuscation(
+                    true, neighbor.isOpaqueFullCube(), isEnabledTarget(neighbor))) return false;
         }
         return true;
     }
