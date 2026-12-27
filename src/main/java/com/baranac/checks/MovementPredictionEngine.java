@@ -310,20 +310,13 @@ public final class MovementPredictionEngine {
                     && !player.isSpectator()
                     && !player.hasStatusEffect(StatusEffects.LEVITATION);
 
-            // Sprint-jump adds a vanilla horizontal impulse on the take-off tick.
-            // Exclude only that single sample, then seed the predictor from the
-            // server's resulting velocity so subsequent airborne ticks stay checked.
-            boolean jumpImpulseSample = wasOnGround && !onGround
-                    && currentInput != null && currentInput.jump()
-                    && verticalDelta > 0.10D;
-            boolean speedEligible = BaranConfig.isSpeedCheckEnabled()
+            boolean speedOutlier = BaranConfig.isSpeedCheckEnabled()
                     && speedModeSupported
                     && state.warmupTicks == 0
                     && state.attributeGraceTicks == 0
                     && state.movementGraceTicks == 0
-                    && state.impulseGraceTicks == 0;
-            boolean speedOutlier = MovementEvidencePolicy.shouldEvaluateSpeed(
-                    speedEligible, jumpImpulseSample, horizontalDistance, predictedLimit);
+                    && state.impulseGraceTicks == 0
+                    && horizontalDistance > predictedLimit;
 
             state.speedSamples = speedOutlier
                     ? Math.min(32, state.speedSamples + 1)
@@ -451,11 +444,6 @@ public final class MovementPredictionEngine {
                     state.predictedVelocity = MovementPhysicsModel.horizontal(delta)
                             .multiply(0.85D);
                     state.movementGraceTicks = Math.max(state.movementGraceTicks, 1);
-                } else if (jumpImpulseSample) {
-                    // Vanilla sprint-jump modifies horizontal velocity at take-off.
-                    // Trust the server-computed post-move velocity as the next
-                    // prediction seed, not the pre-jump acceleration model.
-                    state.predictedVelocity = MovementPhysicsModel.horizontal(player.getVelocity());
                 } else {
                     state.predictedVelocity = prediction.endingVelocity();
                 }
