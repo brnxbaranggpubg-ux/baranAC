@@ -40,7 +40,7 @@ jobs:
           cp -a "${ROOT_DIR}/." .
           rm -rf source source.zip
 
-      - name: Verify and apply Alpha.43 through Alpha.48 plus Alpha.48 movement and Anti-Xray fixes
+      - name: Verify and apply Alpha.43 through Alpha.47 plus Alpha.48 movement and Anti-Xray fixes
         run: |
           set -euo pipefail
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha43.patch
@@ -58,7 +58,7 @@ jobs:
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-guard.patch
           patch --batch --forward -p1 < .github/patches/baranAC-alpha45-guard.patch
           python3 .github/scripts/apply-alpha46.py
-          python3 .github/scripts/apply-alpha48.py
+          python3 .github/scripts/apply-alpha47.py
           python3 .github/scripts/apply-alpha48.py
           grep -q 'MovementEvidencePolicy.shouldEvaluateSpeed' src/main/java/com/baranac/checks/MovementPredictionEngine.java
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
@@ -130,8 +130,8 @@ jobs:
               print("version:", metadata.get("version"))
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
-              if metadata.get("version") != "0.1.0-alpha.47":
-                  raise SystemExit("JAR metadata version is not Alpha.47")
+              if metadata.get("version") != "0.1.0-alpha.48":
+                  raise SystemExit("JAR metadata version is not Alpha.48")
               mixin_config = json.loads(jar.read("baranac.mixins.json"))
               if "ItemUseTelemetryMixin" not in mixin_config.get("mixins", []):
                   raise SystemExit("ItemUseTelemetryMixin is not registered")
@@ -143,8 +143,8 @@ jobs:
       - name: Upload verified Alpha.47 JAR
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha47-jar
-          path: build/libs/BaranAC-0.1.0-alpha.47.jar
+          name: baranac-alpha48-jar
+          path: build/libs/BaranAC-0.1.0-alpha.48.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -152,7 +152,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha47-test-reports
+          name: baranac-alpha48-test-reports
           path: |
             build/reports/tests/test/
             build/test-results/test/
