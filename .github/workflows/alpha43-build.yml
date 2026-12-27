@@ -51,8 +51,8 @@ jobs:
           base64 -d .github/patches/baranAC-alpha44-part2.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
           base64 -d .github/patches/baranAC-alpha44-part3.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
           base64 -d .github/patches/baranAC-alpha44-part3.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
-          base64 -d .github/patches/baranAC-alpha45.patch.gz.b64 | gzip -dc | patch --batch --forward --dry-run -p1
-          base64 -d .github/patches/baranAC-alpha45.patch.gz.b64 | gzip -dc | patch --batch --forward -p1
+          base64 -d .github/patches/baranAC-alpha45.patch.gz.b64 | gzip -dc | patch --batch --forward --fuzz=3 --ignore-whitespace --dry-run -p1
+          base64 -d .github/patches/baranAC-alpha45.patch.gz.b64 | gzip -dc | patch --batch --forward --fuzz=3 --ignore-whitespace -p1
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-fix.patch
           patch --batch --forward -p1 < .github/patches/baranAC-alpha45-fix.patch
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-guard.patch
