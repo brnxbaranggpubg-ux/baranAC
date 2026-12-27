@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: baranac-alpha50-build
+  group: baranac-alpha51-build
   cancel-in-progress: false
 
 jobs:
@@ -97,7 +97,7 @@ jobs:
       - name: Build and run tests
         run: gradle --no-daemon clean build --rerun-tasks
 
-      - name: Verify Alpha.50 JAR
+      - name: Verify Alpha.51 JAR
         shell: bash
         run: |
           set -euo pipefail
@@ -118,6 +118,7 @@ jobs:
                   "com/baranac/mixin/ItemUseTelemetryMixin.class",
                   "com/baranac/checks/NoSlowPacketCheck.class",
                   "com/baranac/checks/NoSlowPacketEvidencePolicy.class",
+                  "com/baranac/checks/MovementSpeedWindow.class", 
                   "com/baranac/antixray/AntiXrayPolicy.class",
                   "com/baranac/command/BaranCommands.class",
                   "com/baranac/config/BaranConfig.class"
@@ -131,7 +132,7 @@ jobs:
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
               if metadata.get("version") != "0.1.0-alpha.51":
-                  raise SystemExit("JAR metadata version is not Alpha.50")
+                  raise SystemExit("JAR metadata version is not Alpha.51")
               mixin_config = json.loads(jar.read("baranac.mixins.json"))
               if "ItemUseTelemetryMixin" not in mixin_config.get("mixins", []):
                   raise SystemExit("ItemUseTelemetryMixin is not registered")
@@ -140,11 +141,11 @@ jobs:
           print("JAR integrity and metadata checks passed.")
           PY
 
-      - name: Upload verified Alpha.50 JAR
+      - name: Upload verified Alpha.51 JAR
         uses: actions/upload-artifact@v4
         with:
           name: baranac-alpha51-jar
-          path: build/libs/BaranAC-0.1.0-alpha.50.jar
+          path: build/libs/BaranAC-0.1.0-alpha.51.jar
           if-no-files-found: error
           retention-days: 7
 
