@@ -194,3 +194,38 @@ if "baranac$recordNoSlowRelease" not in mixin:
     mixin_path.write_text(mixin, encoding="utf-8")
 
 print("Alpha.48 NoSlow packet telemetry mixins applied.")
+
+# Close the small positive vertical-drift band between hover and ascent.
+# The residual is still compared with vanilla gravity, so a normal jump arc
+# following its expected trajectory remains below the evidence threshold.
+vertical_policy_path = Path("src/main/java/com/baranac/checks/VerticalMovementPolicy.java")
+vertical_policy = vertical_policy_path.read_text(encoding="utf-8")
+import re
+
+def replace_vertical_method(source: str, name: str, replacement: str) -> str:
+    pattern = re.compile(
+        r"    static boolean " + re.escape(name)
+        + r"\\s*\\([^)]*\\)\\s*\\{.*?^    \\}",
+        re.MULTILINE | re.DOTALL
+    )
+    matches = list(pattern.finditer(source))
+    if len(matches) != 1:
+        raise SystemExit(f"Expected one VerticalMovementPolicy.{name} method, found {len(matches)}")
+    return source[:matches[0].start()] + replacement + source[matches[0].end():]
+
+hover_method = """    static boolean hover(int airTicks, double observedDelta, double previousDelta) {
+        if (airTicks < 5) return false;
+        if (observedDelta < -0.02D || observedDelta > 0.08D) return false;
+        return Math.abs(observedDelta - predictedDelta(previousDelta)) >= 0.065D;
+    }"""
+ascent_method = """    static boolean ascent(int airTicks, double observedDelta, double previousDelta) {
+        if (airTicks < 5) return false;
+        if (observedDelta <= 0.025D || previousDelta <= 0.025D) return false;
+        return Math.abs(observedDelta - predictedDelta(previousDelta)) >= 0.065D;
+    }"""
+if "observedDelta > 0.08D" not in vertical_policy:
+    vertical_policy = replace_vertical_method(vertical_policy, "hover", hover_method)
+if "observedDelta <= 0.025D" not in vertical_policy:
+    vertical_policy = replace_vertical_method(vertical_policy, "ascent", ascent_method)
+vertical_policy_path.write_text(vertical_policy, encoding="utf-8")
+print("Alpha.48 Fly vertical-drift band closed.")
