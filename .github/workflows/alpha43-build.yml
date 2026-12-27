@@ -58,6 +58,7 @@ jobs:
           patch --batch --forward --dry-run -p1 < .github/patches/baranAC-alpha45-guard.patch
           patch --batch --forward -p1 < .github/patches/baranAC-alpha45-guard.patch
           python3 .github/scripts/apply-alpha46.py
+          python3 .github/scripts/apply-alpha47.py
           grep -q 'MovementEvidencePolicy.shouldEvaluateSpeed' src/main/java/com/baranac/checks/MovementPredictionEngine.java
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
           grep -q 'shouldEvaluateSpeed' src/main/java/com/baranac/checks/MovementEvidencePolicy.java
