@@ -94,7 +94,7 @@ jobs:
           grep -q 'crystal-item-use' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
           sed -i 's/^mod_version=0.1.0-alpha.44$/mod_version=0.1.0-alpha.50/' gradle.properties
           grep -E '^mod_version=' gradle.properties
-          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.49"
+          test "$(grep -E '^mod_version=' gradle.properties)" = "mod_version=0.1.0-alpha.50"
           grep -q 'jumpImpulseSample' src/main/java/com/baranac/checks/MovementPredictionEngine.java
 
       - name: Set up Java 21
