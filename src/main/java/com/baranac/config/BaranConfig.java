@@ -6,7 +6,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Properties;\nimport java.util.concurrent.ConcurrentHashMap;\nimport java.util.Map;
+import java.util.Properties;
 
 public final class BaranConfig {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("baranac.properties");
@@ -27,7 +27,7 @@ public final class BaranConfig {
     private static volatile boolean movementSetbackEnabled = true;
     private static volatile boolean speedCheckEnabled = true;
     private static volatile boolean spiderCheckEnabled = true;
-    private static volatile boolean noWebCheckEnabled = true;\n    private static final Map<String, Boolean> MODULE_CHECKS = new ConcurrentHashMap<>();
+    private static volatile boolean noWebCheckEnabled = true;
 
     private BaranConfig() {}
 
@@ -75,7 +75,7 @@ public final class BaranConfig {
         movementSetbackEnabled = Boolean.parseBoolean(p.getProperty("movement.setback.enabled", "true"));
         speedCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.speed.enabled", "true"));
         spiderCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.spider.enabled", "true"));
-        noWebCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.noweb.enabled", "true"));\n        MODULE_CHECKS.clear();\n        for (String key : p.stringPropertyNames()) {\n            if (key.startsWith("checks.modules.") && key.endsWith(".enabled")) {\n                String name = key.substring("checks.modules.".length(), key.length() - ".enabled".length());\n                MODULE_CHECKS.put(name.toLowerCase(java.util.Locale.ROOT), Boolean.parseBoolean(p.getProperty(key, "true")));\n            }\n        }
+        noWebCheckEnabled = Boolean.parseBoolean(p.getProperty("checks.movement.noweb.enabled", "true"));
     }
 
     private static int parseInt(Properties p, String key, int fallback) {
@@ -98,7 +98,7 @@ public final class BaranConfig {
         load();
     }
 
-    public static void setEnabled(boolean value) throws IOException {\n        update("enabled", Boolean.toString(value));\n    }\n    public static void setModuleEnabled(String module, boolean value) throws IOException {\n        String safe = module.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9_-]", "");\n        if (safe.isBlank() || safe.equals("all")) throw new IllegalArgumentException("Invalid module");\n        update("checks.modules." + safe + ".enabled", Boolean.toString(value));\n    }\n    public static boolean isModuleEnabled(String module) {\n        return MODULE_CHECKS.getOrDefault(module.toLowerCase(java.util.Locale.ROOT), true);\n    }\n\n    public static void setAutoBanEnabled(boolean value) throws IOException {
+    public static void setAutoBanEnabled(boolean value) throws IOException {
         update("punishment.auto-ban", Boolean.toString(value));
     }
     public static void setAntiXrayEnabled(boolean value) throws IOException {
