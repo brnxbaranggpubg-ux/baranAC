@@ -1,38 +1,30 @@
-# BaranAC Alpha.46 NevaWare Audit Checkpoint
+# BaranAC Alpha.47 Sprint-jump Speed Fix Checkpoint
 
 - Repository: brnxbaranggpubg-ux/baranAC
-- Branch: polycode/neva-audit-alpha46-20261226
-- Built source commit: edd8f678c46f0385cce392a4aef38b0bdf3aa935c78be64347863175847c69a9
-- Base: Alpha.43 source + Alpha.44 and Alpha.45 patch chain
-- Target: Minecraft Java 1.21.4 / Fabric Loader 0.16.10 / Java 21
+- Branch: polycode/speed-bunnyhop-fix-alpha47-20261227
+- Source commit built: f5036a40065304458ae59710761501a3146e744dddf4cbbd49293cb957452c33
+- Base: Alpha.46 NevaWare audit branch
+- Target: Minecraft Java 1.21.4 / Fabric Loader >=0.16.10 / Java >=21
 - Build: Gradle 8.12.1
-- Version: 0.1.0-alpha.46
-- NevaWare JAR SHA-256: 58603ad303d9dc38a01daf22eae1df34d63420ad8e8307f8f6d3899355054c30
+- Version: 0.1.0-alpha.47
 
-## Completed audit and implementation
-- Static inventory and bytecode scan of all 172 direct Module subclasses (449 class files in module package).
-- Added `NEVAWARE_MODULE_DISPOSITION.md` with 172 individual module rows and server-observability dispositions.
-- Added accepted item-use telemetry for server-confirmed held-stack consumption/transformation.
-- Added separate evidence families for the covered item-use categories, all entering UnifiedDetectionEngine.
-- Added `ItemUseEvidencePolicy` and four JUnit policy tests.
-- Added and registered `ItemUseTelemetryMixin`.
-- New telemetry is supporting evidence only; it does not directly cancel, kick, or ban.
+## Sprint-jump Speed correction
+- Root cause: the Speed predictor compared the accepted sprint-jump take-off displacement against the pre-jump horizontal model; it did not account for vanilla's take-off impulse.
+- Added a one-sample exemption only for a grounded-to-airborne transition with jump input and positive vertical displacement.
+- Re-seeded the predictor from the server-computed post-move horizontal velocity.
+- Subsequent airborne samples remain eligible for Speed detection; no blanket jump grace was added to Speed.
+- Added regression tests for take-off exemption, immediate post-take-off detection, and disabled/unsupported samples.
 
-## Final CI and artifact verification
-- Workflow run: https://github.com/brnxbaranggpubg-ux/baranAC/actions/runs/51998263340
+## Verification
+- GitHub Actions: https://github.com/brnxbaranggpubg-ux/baranAC/actions/runs/52038031572
 - Status: completed / success.
-- Tests: 15 suites, 88 tests, 0 failures, 0 errors, 0 skipped.
-- JAR integrity: passed; required classes present; mixin registration verified.
-- JAR metadata: id=baranac, version=0.1.0-alpha.46, environment=server, Minecraft=1.21.4, Java>=21.
-- Artifact ID: 17931841544.
-- JAR SHA-256: 7cae09503b87bfde424dc7b2d46b4c8c157e3cd935cb97c46dbe625517e5dd38
-
-## Remaining limitations
-- Not run: live Minecraft server runtime test or false-positive measurement.
-- AutoArmor, AutoTool, ChestStealer, ItemScroller and InventoryCleaner remain limited because legal inventory actions do not reliably reveal automation intent.
-- Food-use timing and other long-duration item-use paths are not covered by the Alpha.46 instantaneous consumption telemetry.
-- Pure render/UI modules remain unobservable server-side unless they cause a measurable server-side behavior.
-- Auto-ban remains off by default. No GitHub Release was created.
+- JUnit: 15 suites, 91 tests, 0 failures, 0 errors, 0 skipped.
+- JAR integrity and metadata checks: passed.
+- Artifact: `BaranAC-0.1.0-alpha.47.jar`, 12,509,645 bytes.
+- SHA-256: 76c18238b7aac22448ab6c8caab6bacc10a15dcfeff779749db15faf416ee9ea
+- Runtime Minecraft server test: not run.
+- Automatic ban: remains disabled.
+- Main branch and GitHub Releases: unchanged.
 
 ## Next
-- Validate on an isolated 1.21.4 Fabric server with normal-player baselines and NevaWare test cases.
+- Validate on an isolated Minecraft 1.21.4 Fabric server with normal sprint-jump baselines and controlled abnormal-speed scenarios.
