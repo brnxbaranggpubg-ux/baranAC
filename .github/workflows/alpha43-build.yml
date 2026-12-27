@@ -62,8 +62,8 @@ jobs:
           python3 .github/scripts/apply-alpha47.py
           python3 .github/scripts/apply-alpha48.py
           python3 .github/scripts/apply-alpha50.py
-          grep -q 'MAX_MEAN_INTERVAL_MILLIS = 47.0D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
-          grep -q 'MAX_INTERVAL_CV = 0.65D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
+          grep -q 'MAX_MEAN_INTERVAL_MILLIS = 43.5D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
+          grep -q 'MAX_INTERVAL_CV = 0.30D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
           grep -q 'recordMovementPacket(player, packet.changesPosition())' src/main/java/com/baranac/mixin/ServerPlayNetworkHandlerMixin.java
           grep -q 'positionChanged || !eligible(player)' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
           grep -q 'name.contains("timer") ? 1.35D' src/main/java/com/baranac/checks/UnifiedDetectionEngine.java
@@ -144,7 +144,7 @@ jobs:
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
               if metadata.get("version") != "0.1.0-alpha.50":
-                  raise SystemExit("JAR metadata version is not Alpha.48")
+                  raise SystemExit("JAR metadata version is not Alpha.50")
               mixin_config = json.loads(jar.read("baranac.mixins.json"))
               if "ItemUseTelemetryMixin" not in mixin_config.get("mixins", []):
                   raise SystemExit("ItemUseTelemetryMixin is not registered")
