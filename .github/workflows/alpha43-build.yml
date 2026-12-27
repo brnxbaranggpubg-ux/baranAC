@@ -61,7 +61,7 @@ jobs:
           python3 .github/scripts/apply-alpha46.py
           python3 .github/scripts/apply-alpha47.py
           python3 .github/scripts/apply-alpha48.py
-          python3 .github/scripts/apply-alpha49.py
+          python3 .github/scripts/apply-alpha50.py
           python3 .github/scripts/apply-alpha50.py
           grep -q 'MAX_MEAN_INTERVAL_MILLIS = 47.0D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
           grep -q 'MAX_INTERVAL_CV = 0.65D' src/main/java/com/baranac/checks/TimerEvidencePolicy.java
@@ -111,7 +111,7 @@ jobs:
       - name: Build and run tests
         run: gradle --no-daemon clean build --rerun-tasks
 
-      - name: Verify Alpha.49 JAR
+      - name: Verify Alpha.50 JAR
         shell: bash
         run: |
           set -euo pipefail
@@ -132,7 +132,9 @@ jobs:
                   "com/baranac/mixin/ItemUseTelemetryMixin.class",
                   "com/baranac/checks/NoSlowPacketCheck.class",
                   "com/baranac/checks/NoSlowPacketEvidencePolicy.class",
-                  "com/baranac/antixray/AntiXrayPolicy.class"
+                  "com/baranac/antixray/AntiXrayPolicy.class",
+                  "com/baranac/command/BaranCommands.class",
+                  "com/baranac/config/BaranConfig.class"
               }
               missing = sorted(required - names)
               if missing:
@@ -142,7 +144,7 @@ jobs:
               print("version:", metadata.get("version"))
               print("environment:", metadata.get("environment"))
               print("dependencies:", metadata.get("depends"))
-              if metadata.get("version") != "0.1.0-alpha.49":
+              if metadata.get("version") != "0.1.0-alpha.50":
                   raise SystemExit("JAR metadata version is not Alpha.48")
               mixin_config = json.loads(jar.read("baranac.mixins.json"))
               if "ItemUseTelemetryMixin" not in mixin_config.get("mixins", []):
@@ -152,11 +154,11 @@ jobs:
           print("JAR integrity and metadata checks passed.")
           PY
 
-      - name: Upload verified Alpha.49 JAR
+      - name: Upload verified Alpha.50 JAR
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha49-jar
-          path: build/libs/BaranAC-0.1.0-alpha.49.jar
+          name: baranac-alpha50-jar
+          path: build/libs/BaranAC-0.1.0-alpha.50.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -164,7 +166,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baranac-alpha49-test-reports
+          name: baranac-alpha50-test-reports
           path: |
             build/reports/tests/test/
             build/test-results/test/
