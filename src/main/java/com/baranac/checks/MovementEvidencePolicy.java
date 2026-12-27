@@ -4,6 +4,15 @@ package com.baranac.checks;
 final class MovementEvidencePolicy {
     private MovementEvidencePolicy() {}
 
+    /**
+     * A legitimate jump take-off has a one-tick vanilla horizontal impulse.
+     * Ignore that sample only; normal airborne samples remain eligible.
+     */
+    static boolean shouldEvaluateSpeed(boolean eligible, boolean jumpImpulseSample,
+                                       double observed, double predictedLimit) {
+        return eligible && !jumpImpulseSample && observed > predictedLimit;
+    }
+
     static boolean speedOutlier(double observed, double absoluteEnvelope,
                                 boolean enoughContext) {
         // Sustained excess over the vanilla envelope must be sufficient on its
